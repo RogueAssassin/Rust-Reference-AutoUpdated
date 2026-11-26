@@ -1,5 +1,139 @@
 [
   {
+    "at": "2026-11-26T08:10:24.018Z",
+    "dataset": "items",
+    "before": 1317,
+    "after": 1317,
+    "totals": {
+      "added": 0,
+      "removed": 0,
+      "changed": 1
+    },
+    "added": [],
+    "removed": [],
+    "changed": [
+      {
+        "key": "alien.costume",
+        "fields": [
+          "SteamStoreItem"
+        ]
+      }
+    ]
+  },
+  {
+    "at": "2026-11-26T08:10:24.018Z",
+    "dataset": "blueprints",
+    "before": 668,
+    "after": 668,
+    "totals": {
+      "added": 0,
+      "removed": 0,
+      "changed": 1
+    },
+    "added": [],
+    "removed": [],
+    "changed": [
+      {
+        "key": "alien.costume",
+        "fields": [
+          "Item"
+        ]
+      }
+    ]
+  },
+  {
+    "at": "2026-11-26T08:10:24.018Z",
+    "dataset": "entities",
+    "before": 2421,
+    "after": 2428,
+    "totals": {
+      "added": 7,
+      "removed": 0,
+      "changed": 1
+    },
+    "added": [
+      "assets/bundled/prefabs/modding/tumblingphysicsobjects/tumblingpumpkin.entity.prefab",
+      "assets/bundled/prefabs/modding/tumblingphysicsobjects/tumblinghaybale.entity.prefab",
+      "assets/bundled/prefabs/modding/tumblingphysicsobjects/tumblingchristmasball.entity.prefab",
+      "assets/bundled/prefabs/modding/tumblingphysicsobjects/tumblinglogdry.entity.prefab",
+      "assets/bundled/prefabs/modding/tumblingphysicsobjects/tumblingfuelbarrel.entity.prefab",
+      "assets/bundled/prefabs/modding/volumes_and_triggers/monument_marker_dynamic.prefab",
+      "assets/bundled/prefabs/modding/satellitedish/satellitedishtower.entity.prefab"
+    ],
+    "removed": [],
+    "changed": [
+      {
+        "key": "assets/rust.ai/agents/seagull/seagull.corpse.prefab",
+        "fields": [
+          "Components"
+        ]
+      }
+    ]
+  },
+  {
+    "at": "2026-11-26T08:10:24.018Z",
+    "dataset": "convars",
+    "before": 1272,
+    "after": 1273,
+    "totals": {
+      "added": 4,
+      "removed": 3,
+      "changed": 2
+    },
+    "added": [
+      "convartimedprefabspawner.prefab_spawn_scale_min",
+      "convartimedprefabspawner.prefab_spawn_scale_max",
+      "physicstumblingentity.player_hit_padding",
+      "server.max_privilege_auths"
+    ],
+    "removed": [
+      "app.update",
+      "app.queuelimit",
+      "app.maxmessagesize"
+    ],
+    "changed": [
+      {
+        "key": "app.maxconnections",
+        "fields": [
+          "Help"
+        ]
+      },
+      {
+        "key": "app.maxconnectionsperip",
+        "fields": [
+          "Help"
+        ]
+      }
+    ]
+  },
+  {
+    "at": "2026-11-26T08:10:24.018Z",
+    "dataset": "commands",
+    "before": 782,
+    "after": 782,
+    "totals": {
+      "added": 0,
+      "removed": 0,
+      "changed": 2
+    },
+    "added": [],
+    "removed": [],
+    "changed": [
+      {
+        "key": "app.info",
+        "fields": [
+          "Help"
+        ]
+      },
+      {
+        "key": "app.retry_initialize",
+        "fields": [
+          "Help"
+        ]
+      }
+    ]
+  },
+  {
     "at": "2026-11-05T19:53:59.264Z",
     "dataset": "items",
     "before": 1312,
