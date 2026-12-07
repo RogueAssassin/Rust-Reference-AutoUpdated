@@ -29,12 +29,12 @@ The `api/v1` files are generated at deploy time by `scripts/build.mjs` and are n
 
 ## How updating works
 
-The **Sync and deploy** workflow runs every six hours, on every push to `main`, and on demand. In one job it:
+The **Sync and deploy** workflow runs every six hours, on every push to `main`, and on demand. It:
 
 1. Runs `scripts/sync.mjs`, which downloads all six datasets, validates them, and only then writes anything. A dataset that shrinks by more than half is rejected as a broken upstream response.
 2. Commits `data/` if records actually changed. Upstream reordering alone is ignored.
 3. Runs `scripts/build.mjs` to generate `api/v1`.
-4. Publishes the site.
+4. Publishes the site from a separate `deploy` job, so a failed deploy can be re-run without re-syncing.
 
 Sync and deploy share one workflow because commits pushed by `GITHUB_TOKEN` do not trigger other workflows.
 
