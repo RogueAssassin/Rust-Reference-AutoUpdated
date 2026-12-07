@@ -429,3 +429,12 @@ footer .build { font-family: var(--label); font-variant-numeric: tabular-nums; l
   .action { min-height: 44px; }
   .mini { min-width: 44px; min-height: 44px; }
 }
+/* Phones: remaining small links. Changed-record chips get 32px (above the 24px WCAG AA minimum)
+   so a sync with hundreds of changes doesn't become an extremely long page. */
+@media (max-width: 720px) {
+  .tags a, .tags span { display: inline-flex; align-items: center; min-height: 32px; }
+  .change section h3 a, .raw summary a, .note a, .pager button { display: inline-flex; align-items: center; min-height: 44px; }
+}
+@media (max-width: 720px) {
+  .raw-copy { position: static; margin: 12px 14px 0; } /* the taller summary links would sit under a pinned button */
+}
