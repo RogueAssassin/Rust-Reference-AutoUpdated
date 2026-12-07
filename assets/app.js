@@ -15,6 +15,9 @@ function fetchJson(path, fallback) {
     if (response.ok) return response.json();
     if (fallback !== undefined) return fallback;
     throw new Error(`${path}: HTTP ${response.status}`);
+  }).catch((error) => {
+    delete cache[path]; // forget the failure so Retry fetches again
+    throw error;
   }));
 }
 const load = (dataset) => fetchJson(`data/current/${dataset}.json`);
@@ -23,7 +26,8 @@ let images = { fallback: [], missing: [] };
 const lookup = { items: new Map(), blueprints: new Map(), usedIn: new Map(), skins: new Map(), itemByPrefab: new Map() };
 
 /** Items and blueprints power the pictures and cross-links on every tab, so load them once. */
-const core = (async () => {
+let coreFailed = false;
+const loadCore = async () => {
   const [items, blueprints, imageMap] = await Promise.all([load("items"), load("blueprints"), fetchJson("data/images.json", images)]);
   images = imageMap;
   for (const item of items) {
@@ -36,7 +40,14 @@ const core = (async () => {
   }
   for (const bp of blueprints) lookup.blueprints.set(bp.Item.ShortName, bp);
   lookup.usedIn = usedInIndex(blueprints);
-})();
+};
+let core = loadCore().catch((error) => { coreFailed = true; throw error; });
+function retryCore() {
+  if (!coreFailed) return;
+  coreFailed = false;
+  core = loadCore().catch((error) => { coreFailed = true; throw error; });
+}
+const loadError = (error) => `<div class="empty-list" role="alert">Couldn't load this data. Check your connection.<br><small>${esc(error.message)}</small><br><button type="button" class="action" data-retry>Retry</button></div>`;
 
 // ---------- dataset definitions ----------
 
@@ -427,11 +438,7 @@ async function renderDetail() {
       document.querySelector(`#results .row[data-key="${CSS.escape(lastKey)}"]`)?.focus({ preventScroll: true });
     });
   }
-  document.querySelectorAll("#results .row").forEach((row) => {
-    const active = row.dataset.key === key;
-    row.classList.toggle("active", active);
-    if (active) row.setAttribute("aria-current", "true"); else row.removeAttribute("aria-current");
-  });
+  syncRows();
   if (key == null) {
     $("#detail").innerHTML = welcome("Select a record", "Pick an entry from the list to see its details and copy server-ready values.");
     document.title = `${VIEWS[tab].label} · Rogue Rust Reference`;
@@ -458,6 +465,11 @@ async function renderDetail() {
     : consoleDetail(record, tab);
   $("#detail").innerHTML = back + html;
   $("#detail").scrollTop = 0;
+  if (single && !wasDetail) {
+    // The list was replaced by the record: move focus to its title so keyboard and screen-reader users start there.
+    const heading = $("#detail h2");
+    if (heading) { heading.tabIndex = -1; heading.focus({ preventScroll: true }); }
+  }
   const name = search.get(record)?.title ?? key;
   document.title = `${name} · Rogue Rust Reference`;
   // Announce only the record name; the detail pane itself is not a live region,
@@ -466,6 +478,19 @@ async function renderDetail() {
 }
 
 // ---------- list ----------
+
+// Marks the open record and keeps a single Tab stop in the list (roving tabindex): the open
+// row, or the first row. Arrow keys move between rows.
+function syncRows() {
+  const rows = [...document.querySelectorAll("#results .row")];
+  const open = rows.find((row) => row.dataset.key === state.key);
+  for (const row of rows) {
+    const active = row === open;
+    row.classList.toggle("active", active);
+    if (active) row.setAttribute("aria-current", "true"); else row.removeAttribute("aria-current");
+    row.tabIndex = row === (open ?? rows[0]) ? 0 : -1;
+  }
+}
 
 function renderFilters() {
   const view = VIEWS[state.tab];
@@ -482,6 +507,7 @@ async function renderList() {
   $("#sectionTitle").textContent = view.label;
   $("#sectionHelp").textContent = view.help;
   $("#q").placeholder = `Search ${view.label.toLowerCase()}…`;
+  $("#q").setAttribute("aria-label", `Search ${view.label.toLowerCase()}`);
   $("#viewToggle").hidden = !view.grid;
   const mode = view.grid ? state.view : "list";
   document.querySelectorAll("#viewToggle button").forEach((b) => {
@@ -498,7 +524,7 @@ async function renderList() {
     }
     [records] = await Promise.all([load(tab), core]);
   } catch (error) {
-    $("#results").innerHTML = `<div class="empty-list">Could not load this dataset.<br><small>${esc(error.message)}</small></div>`;
+    $("#results").innerHTML = loadError(error);
     $("#resultCount").textContent = "Not loaded";
     $("#workspace").removeAttribute("aria-busy");
     return;
@@ -549,6 +575,7 @@ async function renderList() {
   }).join("") || `<div class="empty-list">No matching records.<br><small>Try fewer words or clear the filters.</small>${
     state.q || Object.values(state.filters).some(Boolean) ? '<br><button type="button" class="action" data-clear>Clear search and filters</button>' : ""}</div>`;
   results.scrollTop = 0;
+  syncRows();
 }
 
 // When a record is opened by link (or from a chip) and sits on another page of the
@@ -707,6 +734,7 @@ async function route() {
   if (tabChanged) Object.assign(state, { q: "", filters: {}, sort: "auto", page: 1 });
   Object.assign(state, { tab, key });
   markTab();
+  $("#announce").textContent = ""; // nothing from the previous route lingers in the live region
 
   const isPage = Boolean(PAGES[tab]);
   $("#workspace").hidden = isPage;
@@ -719,7 +747,11 @@ async function route() {
       $("#page").innerHTML = `<div class="page-head"><h1>${PAGES[tab]}</h1><p>Loading…</p></div>`;
       $("#page").setAttribute("aria-busy", "true");
     }
-    await (tab === "changes" ? renderChanges() : renderApi());
+    try {
+      await (tab === "changes" ? renderChanges() : renderApi());
+    } catch (error) {
+      if (state.tab === tab) $("#page").innerHTML = `<div class="page-head"><h1>${PAGES[tab]}</h1></div>${loadError(error)}`;
+    }
     if (state.tab === tab) $("#page").removeAttribute("aria-busy");
     return;
   }
@@ -818,6 +850,13 @@ document.addEventListener("keydown", (event) => {
   const inField = /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName);
   if (event.key === "/" && !inField) { event.preventDefault(); $("#q").focus(); $("#q").select(); return; }
   if (event.key === "Escape" && document.activeElement === $("#q")) { $("#q").value = ""; $("#q").dispatchEvent(new Event("input")); return; }
+  if (event.key === "Escape" && !inField && VIEWS[state.tab] && state.key != null) {
+    // Close the record and return focus to its row (the single-column layout also restores the scroll).
+    const lastKey = state.key;
+    location.hash = `#${state.tab}`;
+    requestAnimationFrame(() => document.querySelector(`#results .row[data-key="${CSS.escape(lastKey)}"]`)?.focus({ preventScroll: !window.matchMedia("(max-width: 720px)").matches }));
+    return;
+  }
   if ((event.key === "ArrowDown" || event.key === "ArrowUp") && VIEWS[state.tab] && (document.activeElement === document.body || document.activeElement?.closest("#q, #results"))) {
     if (!visible.length) return;
     event.preventDefault();
@@ -827,12 +866,19 @@ document.addEventListener("keydown", (event) => {
     const index = visible.findIndex((record) => keyOf(state.tab, record) === fromKey);
     const next = visible[Math.min(visible.length - 1, Math.max(0, index + (event.key === "ArrowDown" ? 1 : -1)))];
     const nextKey = keyOf(state.tab, next);
-    location.hash = link(state.tab, nextKey);
+    location.replace(link(state.tab, nextKey)); // arrowing shouldn't add a history entry per row
     const row = document.querySelector(`#results .row[data-key="${CSS.escape(nextKey)}"]`);
     // Keep keyboard focus on the selection when navigating the list itself (not when typing in search).
     if (focusedKey != null || document.activeElement === document.body) row?.focus({ preventScroll: true });
     row?.scrollIntoView({ block: "nearest" });
   }
+});
+
+document.addEventListener("click", (event) => {
+  if (!event.target.closest("[data-retry]")) return;
+  retryCore();
+  if (PAGES[state.tab]) route();
+  else renderList().then(() => core).then(renderDetail, () => {});
 });
 
 window.addEventListener("hashchange", route);
