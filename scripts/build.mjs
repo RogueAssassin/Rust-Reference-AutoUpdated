@@ -28,6 +28,13 @@ for (const [path, value] of Object.entries(files)) {
 // Published copy only: lets the site show when upstream was last checked, without a commit.
 const metadata = read("data/metadata.json");
 metadata.checked_at = new Date().toISOString();
+// The footer shows this as "v1.<run>". Outside Actions there is no run number, so it is left out.
+const run = Number(process.env.GITHUB_RUN_NUMBER);
+if (Number.isInteger(run) && run > 0) {
+  metadata.build = { number: run, commit: (process.env.GITHUB_SHA ?? "").slice(0, 7) || null, built_at: metadata.checked_at };
+} else {
+  delete metadata.build;
+}
 writeFileSync(join(ROOT, "data/metadata.json"), JSON.stringify(metadata, null, 2) + "\n");
 
 // Published copy only: version the asset URLs so browsers never pair a new page with

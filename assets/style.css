@@ -351,6 +351,16 @@ footer {
   padding: 14px 20px;
   border-top: 1px solid var(--line);
   color: var(--muted); font-size: var(--fs-sm); text-align: center;
+  position: relative;
+}
+footer .build { font-family: var(--label); font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+/* Build number pinned bottom-right; the side padding keeps the centred text clear of it. */
+@media (min-width: 721px) {
+  footer { padding-inline: 110px; }
+  footer .build { position: absolute; right: 20px; bottom: 14px; }
+}
+@media (max-width: 720px) {
+  footer .build { flex-basis: 100%; text-align: right; }
 }
 
 @media (max-width: 1180px) {
