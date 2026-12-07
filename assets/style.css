@@ -119,7 +119,8 @@ h1, h2, h3, h4, p { margin: 0; }
 /* ---------- workspace ---------- */
 main { flex: 1; padding: 12px 20px 20px; min-width: 0; }
 .workspace {
-  display: grid; grid-template-columns: minmax(340px, 420px) minmax(0, 1fr);
+  /* List grows with the window (up to 34%) so long shortnames and convar names truncate less. */
+  display: grid; grid-template-columns: minmax(340px, max(420px, 34%)) minmax(0, 1fr);
   height: calc(100vh - 190px); min-height: 520px;
   border: 1px solid var(--line); border-radius: var(--radius);
   background: var(--surface);
@@ -209,7 +210,8 @@ main { flex: 1; padding: 12px 20px 20px; min-width: 0; }
 
 /* ---------- detail ---------- */
 .detail { min-width: 0; min-height: 0; overflow-y: auto; padding: 18px 20px; }
-.back { display: none; margin-bottom: 12px; font-size: var(--fs-md); }
+.back { display: none; align-items: center; gap: 4px; margin-bottom: 12px; font-size: var(--fs-md); color: var(--text-2); }
+.back:hover { color: var(--text); }
 .welcome { height: 100%; min-height: 280px; display: grid; place-content: center; justify-items: center; gap: 8px; text-align: center; color: var(--muted); }
 .welcome h2 { color: var(--text-2); font-size: var(--fs-lg); }
 .welcome p { max-width: 380px; }
@@ -287,6 +289,8 @@ main { flex: 1; padding: 12px 20px 20px; min-width: 0; }
 .change section { padding: 12px 16px; }
 .change section + section { border-top: 1px solid var(--line-soft); }
 .change section h3 { font-size: var(--fs-base); display: flex; gap: 10px; align-items: baseline; }
+.change section h3 a { color: var(--text); }
+.change section h3 a:hover { color: var(--accent); }
 .change section h3 small { color: var(--muted); font-weight: 400; font-size: var(--fs-sm); }
 .change-list h4 { margin: 10px 0 0; font-size: var(--fs-sm); letter-spacing: .04em; text-transform: uppercase; }
 .change-list .tags { padding: 6px 0 0; }
@@ -327,17 +331,26 @@ footer {
   .brand-text b { font-size: var(--fs-base); }
   .tabs { padding: 10px 14px 0; }
   main { padding: 10px 14px 16px; }
-  .workspace { grid-template-columns: 1fr; height: auto; min-height: 0; }
-  .browser { border-right: 0; }
-  .results { max-height: none; overflow: visible; }
-  .detail { display: none; overflow: visible; padding: 14px; }
-  .back { display: inline-block; padding: 8px 0; }
-  body.has-detail .browser { display: none; }
-  body.has-detail .detail { display: block; }
+  /* Tablets keep both panes, with a narrower list. */
+  .workspace { grid-template-columns: minmax(280px, 40%) minmax(0, 1fr); height: calc(100vh - 170px); }
+  .detail { padding: 14px; }
+  /* The narrow list has no room for pills or three side-by-side filters; the detail pane shows the pills. */
+  .row .pills { display: none; }
+  .filters { flex-wrap: wrap; }
+  .filters select { flex: 1 1 120px; }
   /* Fade the right edge so the sideways-scrolling tab row reads as scrollable. */
   .tabs { mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
   /* 16px stops iOS Safari zooming on focus; a deliberate exception to the type scale. */
   .search input, .filters select { font-size: 16px; }
+}
+@media (max-width: 720px) {
+  .workspace { grid-template-columns: 1fr; height: auto; min-height: 0; }
+  .browser { border-right: 0; }
+  .results { max-height: none; overflow: visible; }
+  .detail { display: none; overflow: visible; }
+  .back { display: inline-flex; padding: 8px 0; }
+  body.has-detail .browser { display: none; }
+  body.has-detail .detail { display: block; }
 }
 @media (max-width: 900px), (pointer: coarse) {
   .mini { min-width: 36px; min-height: 36px; margin-left: 2px; }
