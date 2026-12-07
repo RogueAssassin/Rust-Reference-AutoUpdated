@@ -143,6 +143,7 @@ const PAGES = { changes: "Changes", api: "API" };
 const state = { tab: "items", key: null, q: "", filters: {}, sort: "auto", page: 1, view: "list" };
 try { state.view = localStorage.getItem("view") === "grid" ? "grid" : "list"; } catch { /* storage unavailable */ }
 let visible = []; // records on the current page, in order
+let listing = { tab: null, found: [], size: 50 }; // full filtered list behind the current page
 const search = new WeakMap(); // record -> { title, sub, hay }
 
 function describe(dataset, records) {
@@ -396,8 +397,10 @@ async function renderDetail() {
   const back = '<a class="back" href="#' + tab + '">‹ Back to list</a>';
   if (!record) {
     $("#detail").innerHTML = back + welcome("Record not found", `"${key}" is not in the current ${tab} dataset. It may have been removed upstream.`);
+    document.title = `Not found · ${VIEWS[tab].label} · Rogue Rust Reference`;
     return;
   }
+  await revealSelected(tab, key);
   const html = tab === "items" ? itemDetail(record, tab)
     : tab === "blueprints" ? itemDetail(lookup.items.get(key) ?? record.Item, tab)
     : tab === "entities" || tab === "prefabs" ? prefabDetail(record, tab)
@@ -439,6 +442,7 @@ async function renderList() {
   if (state.tab !== tab) return;
   const found = matches(tab, describe(tab, records));
   const size = PAGE_SIZE[mode];
+  listing = { tab, found, size };
   const pages = Math.max(1, Math.ceil(found.length / size));
   state.page = Math.min(Math.max(1, state.page), pages);
   const start = (state.page - 1) * size;
@@ -460,8 +464,30 @@ async function renderList() {
       return `<a class="row tile ${key === state.key ? "active" : ""}" href="${link(tab, key)}" data-key="${esc(key)}" title="${esc(title)}">${picture}<b>${esc(title)}</b><small>${esc(sub)}</small></a>`;
     }
     return `<a class="row ${key === state.key ? "active" : ""}" href="${link(tab, key)}" data-key="${esc(key)}">${picture}<span class="row-text"><b>${esc(title)}</b><small>${esc(sub)}</small></span><span class="pills">${(view.pills?.(record) ?? []).map(pill).join("")}</span></a>`;
-  }).join("") || '<div class="empty-list">No matching records.<br><small>Try fewer words or clear the filters.</small></div>';
+  }).join("") || `<div class="empty-list">No matching records.<br><small>Try fewer words or clear the filters.</small>${
+    state.q || Object.values(state.filters).some(Boolean) ? '<br><button type="button" class="action" data-clear>Clear search and filters</button>' : ""}</div>`;
   results.scrollTop = 0;
+}
+
+// When a record is opened by link (or from a chip) and sits on another page of the
+// list, move the list to that page so the selection is visible.
+async function revealSelected(tab, key) {
+  if (listing.tab !== tab) return;
+  const index = listing.found.findIndex((record) => keyOf(tab, record) === key);
+  if (index < 0) return;
+  const page = Math.floor(index / listing.size) + 1;
+  if (page !== state.page) {
+    state.page = page;
+    await renderList();
+  }
+  $("#results .row.active")?.scrollIntoView({ block: "nearest" });
+}
+
+function clearSearch() {
+  Object.assign(state, { q: "", filters: {}, sort: "auto", page: 1 });
+  $("#q").value = "";
+  renderFilters();
+  renderList();
 }
 
 // ---------- standalone pages ----------
@@ -484,15 +510,15 @@ async function renderChanges() {
     const more = total - keys.length;
     return `<div class="change-list"><h4 class="${tone}">${label} ${num(total)}</h4><div class="tags">${keys.map((k) => {
       const key = k.key ?? k;
-      const fields = k.fields ? ` title="Changed: ${esc(k.fields.join(", "))}"` : "";
-      return tone === "removed" ? `<span>${esc(key)}</span>` : `<a href="${link(entry.dataset, key)}"${fields}>${esc(key)}</a>`;
+      const fields = k.fields?.length ? ` <i>${esc(k.fields.join(", "))}</i>` : "";
+      return tone === "removed" ? `<span>${esc(key)}</span>` : `<a href="${link(entry.dataset, key)}">${esc(key)}${fields}</a>`;
     }).join("")}${more > 0 ? `<span class="more">+${num(more)} more</span>` : ""}</div></div>`;
   };
   $("#page").innerHTML = `
-    <div class="page-head"><h1>Changes</h1><p>What each synchronization added, removed or modified. Hover a changed record to see which fields moved.</p></div>
-    ${[...groups].map(([at, entries]) => `
-      <article class="change">
-        <header><h2>${esc(when(at))}</h2><span>${esc(ago(at))}</span></header>
+    <div class="page-head"><h1>Changes</h1><p>What each synchronization added, removed or modified, newest first. Changed records list the fields that moved.</p></div>
+    ${[...groups].map(([at, entries], index) => `
+      <details class="change" ${index === 0 ? "open" : ""}>
+        <summary><h2>${esc(when(at))}</h2><span>${esc(entries.map((e) => VIEWS[e.dataset]?.label ?? e.dataset).join(", "))} · ${esc(ago(at))}</span></summary>
         ${entries.map((entry) => `
           <section>
             <h3><a href="#${entry.dataset}">${esc(VIEWS[entry.dataset]?.label ?? entry.dataset)}</a>
@@ -501,7 +527,7 @@ async function renderChanges() {
             ${list("Removed", "removed", entry, entry.removed, entry.totals.removed)}
             ${list("Changed", "changed", entry, entry.changed, entry.totals.changed)}
           </section>`).join("")}
-      </article>`).join("") || welcome("No changes recorded yet", "Entries appear here the next time upstream data changes.")}`;
+      </details>`).join("") || welcome("No changes recorded yet", "Entries appear here the next time upstream data changes.")}`;
 }
 
 async function renderApi() {
@@ -543,7 +569,19 @@ function renderTabs(meta) {
   ].join("");
   markTab();
 }
-const markTab = () => document.querySelectorAll("#tabs a").forEach((a) => a.classList.toggle("active", a.dataset.tab === state.tab));
+function markTab() {
+  const nav = $("#tabs");
+  nav.querySelectorAll("a").forEach((a) => {
+    const active = a.dataset.tab === state.tab;
+    a.classList.toggle("active", active);
+    if (active) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+  });
+  // On narrow screens the tab row scrolls sideways; keep the current tab in view.
+  const active = nav.querySelector("a.active");
+  if (active && nav.scrollWidth > nav.clientWidth) {
+    nav.scrollTo({ left: active.offsetLeft - (nav.clientWidth - active.offsetWidth) / 2 });
+  }
+}
 
 async function route() {
   const [rawTab, ...rest] = location.hash.slice(1).split("/");
@@ -594,20 +632,38 @@ $("#viewToggle").addEventListener("click", (event) => {
 $("#prev").addEventListener("click", () => { state.page--; renderList(); });
 $("#next").addEventListener("click", () => { state.page++; renderList(); });
 
+// Clipboard API first; older browsers and non-secure contexts fall back to a hidden textarea.
+async function copyText(value) {
+  try {
+    await navigator.clipboard.writeText(value);
+    return true;
+  } catch {
+    const area = document.createElement("textarea");
+    area.value = value;
+    area.setAttribute("readonly", "");
+    area.style.cssText = "position:fixed;top:0;left:0;opacity:0;pointer-events:none";
+    document.body.append(area);
+    area.select();
+    let ok = false;
+    try { ok = document.execCommand("copy"); } catch { /* not supported */ }
+    area.remove();
+    return ok;
+  }
+}
+
 let toastTimer;
 document.addEventListener("click", async (event) => {
+  if (event.target.closest("[data-clear]")) { clearSearch(); $("#q").focus(); return; }
   const button = event.target.closest("[data-copy]");
   if (!button) return;
   const value = button.dataset.copy;
-  try {
-    await navigator.clipboard.writeText(value);
-    $("#toast").textContent = `Copied: ${value.length > 60 ? value.slice(0, 60) + "…" : value}`;
-  } catch {
-    $("#toast").textContent = "Copy failed. Your browser blocked clipboard access.";
-  }
+  const short = value.length > 60 ? value.slice(0, 60) + "…" : value;
+  const ok = await copyText(value);
+  $("#toast").textContent = ok ? `Copied: ${short}` : `Couldn't copy. Select ${short} and press Ctrl+C.`;
+  $("#toast").classList.toggle("error", !ok);
   $("#toast").classList.add("show");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => $("#toast").classList.remove("show"), 1600);
+  toastTimer = setTimeout(() => $("#toast").classList.remove("show"), ok ? 1600 : 4000);
 });
 
 document.addEventListener("keydown", (event) => {
