@@ -146,9 +146,12 @@ main { flex: 1; padding: 12px 20px 20px; min-width: 0; }
 .search > svg { flex: none; color: var(--muted); }
 .search input { flex: 1; min-width: 0; padding: 10px 0; border: 0; outline: 0; background: none; }
 .search kbd { font: var(--fs-xs) var(--mono); color: var(--muted); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 1px 6px; }
-.filters { display: flex; gap: 8px; padding: 10px 16px 0; }
+/* Filters share a row and wrap rather than truncate: each select is at least as wide
+   as its selected text (field-sizing: content; other browsers use the widest option). */
+.filters { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 16px 0; }
 .filters select {
-  flex: 1; min-width: 0;
+  flex: 1 1 auto; min-width: auto; max-width: 100%;
+  field-sizing: content;
   padding: 7px 8px;
   border: 1px solid var(--line); border-radius: var(--r-md);
   background: var(--surface-2); color: var(--text-2); font-size: var(--fs-sm);
@@ -334,10 +337,8 @@ footer {
   /* Tablets keep both panes, with a narrower list. */
   .workspace { grid-template-columns: minmax(280px, 40%) minmax(0, 1fr); height: calc(100vh - 170px); }
   .detail { padding: 14px; }
-  /* The narrow list has no room for pills or three side-by-side filters; the detail pane shows the pills. */
+  /* The narrow list has no room for pills; the detail pane shows them. */
   .row .pills { display: none; }
-  .filters { flex-wrap: wrap; }
-  .filters select { flex: 1 1 120px; }
   /* Fade the right edge so the sideways-scrolling tab row reads as scrollable. */
   .tabs { mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
   /* 16px stops iOS Safari zooming on focus; a deliberate exception to the type scale. */
@@ -361,8 +362,6 @@ footer {
 @media (max-width: 560px) {
   .brand-text small, .status small, .search kbd, #sectionHelp { display: none; }
   .tabs a { min-width: 0; flex-direction: row; align-items: baseline; gap: 6px; padding: 10px 12px; }
-  .filters { flex-wrap: wrap; }
-  .filters select { flex: 1 1 140px; }
   .status { padding: 6px 10px; }
   .logo { width: 34px; height: 34px; font-size: 18px; border-width: 2px; }
   .hero { flex-direction: column; gap: 12px; }
