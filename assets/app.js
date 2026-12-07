@@ -826,6 +826,11 @@ window.addEventListener("hashchange", route);
     $("#statusMain").textContent = `Data changed ${ago(changed)}`;
     $("#statusSub").textContent = meta.checked_at ? `${stale ? "Sync overdue · last" : "Last"} checked ${ago(checked)}` : when(changed);
     $("#status").title = `Last change: ${when(changed)}\nLast upstream check: ${when(checked)}`;
+    const build = meta.build;
+    if (Number.isInteger(build?.number)) {
+      $("#build").textContent = `v1.${build.number}`;
+      $("#build").title = [`Build ${build.number}`, build.commit && `commit ${build.commit}`, build.built_at && `deployed ${when(build.built_at)}`].filter(Boolean).join(" · ");
+    }
   } catch {
     $("#status").classList.add("stale");
     $("#statusMain").textContent = "Sync status unavailable";
