@@ -549,7 +549,8 @@ async function renderList() {
     ? `<span class="range">${num(start + 1)}–${num(start + visible.length)} · </span>page ${pages > 1
       ? `<input id="pageInput" type="number" inputmode="numeric" min="1" max="${pages}" value="${state.page}" aria-label="Page number, 1 to ${pages}">`
       : state.page} / ${num(pages)}`
-    : "0 results";
+    : "";
+  $(".pager").hidden = !found.length; // the empty-state message already says there are no results
   $("#prev").disabled = state.page <= 1;
   $("#next").disabled = state.page >= pages;
 
@@ -725,13 +726,21 @@ function markTab() {
   }
 }
 
+// Each dataset tab keeps its own search, filters, sort and page for the session, so leaving
+// a tab and coming back (or pressing Back) returns to the same filtered list.
+const tabMemory = {};
+const fresh = () => ({ q: "", filters: {}, sort: "auto", page: 1 });
+
 async function route() {
   const [rawTab, ...rest] = location.hash.slice(1).replace(/^\/+/, "").split("/"); // tolerate "#/items"
   const tab = VIEWS[rawTab] || PAGES[rawTab] ? rawTab : "items";
   let key = null;
   try { key = rest.length ? decodeURIComponent(rest.join("/")) : null; } catch { /* malformed link: show the list */ }
   const tabChanged = tab !== state.tab;
-  if (tabChanged) Object.assign(state, { q: "", filters: {}, sort: "auto", page: 1 });
+  if (tabChanged) {
+    if (VIEWS[state.tab]) tabMemory[state.tab] = { q: state.q, filters: { ...state.filters }, sort: state.sort, page: state.page };
+    Object.assign(state, tabMemory[tab] ?? fresh());
+  }
   Object.assign(state, { tab, key });
   markTab();
   $("#announce").textContent = ""; // nothing from the previous route lingers in the live region
@@ -761,7 +770,7 @@ async function route() {
     $("#pageInfo").innerHTML = "";
   }
   if (tabChanged || !$("#results").children.length) {
-    $("#q").value = "";
+    $("#q").value = state.q;
     renderFilters();
     await renderList();
   }
