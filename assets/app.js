@@ -48,7 +48,14 @@ const categoryOptions = (pick) => [
     .sort((a, b) => a[1].localeCompare(b[1])),
 ];
 // Folder part of a prefab path, without the leading "assets/" and the file name (which is the title).
-const folderOf = (path) => String(path ?? "").replace(/^assets\//, "").replace(/\/[^/]*$/, "") || path;
+// A last folder named after the file ("…/1module_cockpit/1module_cockpit.item.prefab") is dropped too,
+// so the second line doesn't just repeat the title.
+function folderOf(path) {
+  const parts = String(path ?? "").replace(/^assets\//, "").split("/");
+  const stem = (parts.pop() ?? "").split(".")[0];
+  if (parts.length > 1 && parts.at(-1) === stem) parts.pop();
+  return parts.join("/") || path;
+}
 const prefabView = (label, help) => ({
   label, help,
   title: (r) => r.Name,
@@ -236,6 +243,8 @@ function itemChip(shortName, amount) {
 const chipGrid = (shortNames) => `<div class="chips">${shortNames.map((name) => itemChip(name)).join("")}</div>`;
 // Let long paths wrap after a slash (or a dot in long file names) rather than mid-word.
 const pathText = (path) => `<span class="path">${esc(path).replace(/([/.])/g, "$1<wbr>")}</span>`;
+// Identifiers in headings ("barricade.sandbags.three.quarter") may wrap after . _ / instead of mid-word.
+const breakable = (value) => esc(value).replace(/([._/])/g, "$1<wbr>");
 function prefabLink(path) {
   return `<a href="${link("entities", path)}">${pathText(path)}</a>`;
 }
@@ -300,7 +309,7 @@ function itemDetail(item, fromTab) {
     <div class="hero">
       ${url ? `<a class="hero-image" href="${esc(url)}" target="_blank" rel="noopener" title="Open full-size picture">${icon(short, "xl")}</a>` : `<span class="hero-image">${icon(short, "xl")}</span>`}
       <div class="hero-body">
-        <h2>${esc(item.DisplayName || short)}</h2>
+        <h2>${breakable(item.DisplayName || short)}</h2>
         <div class="sub"><code>${esc(short)}</code> · ID <code>${esc(item.Id)}</code></div>
         <div class="pills">${pills.map(pill).join("")}</div>
         ${item.Description ? `<p class="description">${esc(item.Description)}</p>` : ""}
@@ -340,7 +349,7 @@ function prefabDetail(record, tab) {
     <div class="hero">
       ${item ? `<span class="hero-image">${icon(item.ShortName, "xl")}</span>` : ""}
       <div class="hero-body">
-        <h2>${esc(record.Name)}</h2>
+        <h2>${breakable(record.Name)}</h2>
         <div class="sub"><code>${pathText(record.Path)}</code></div>
         <div class="actions">
           ${copyButton("Copy path", record.Path, true)}
@@ -373,7 +382,7 @@ function consoleDetail(record, tab) {
   return `
     <div class="hero">
       <div class="hero-body">
-        <h2 class="mono">${esc(record.Name)}</h2>
+        <h2 class="mono">${breakable(record.Name)}</h2>
         <div class="sub">${isConvar ? `ConVar · <code>${esc(record.Type ?? "unknown")}</code>` : "Console command"}</div>
         ${record.Help ? `<p class="description">${esc(record.Help)}</p>` : ""}
         <div class="actions">
@@ -387,8 +396,7 @@ function consoleDetail(record, tab) {
         ["Name", text(record.Name), record.Name],
         isConvar && ["Type", text(record.Type ?? "unknown")],
         isConvar && ["Default", record.DefaultValue == null ? "<i>none</i>" : text(record.DefaultValue), record.DefaultValue],
-        // Help text already appears under the title; only note its absence here.
-        !record.Help && ["Help", "<i>none</i>"],
+        // Help text appears under the title when present; an empty row adds nothing.
       ]))}
       ${panel("Scope", kv(flags.map(([label, value]) => [label, yesNo(value)])))}
       ${rawPanel(record, [[`${tab}.json`, `data/current/${tab}.json`]])}
@@ -622,6 +630,32 @@ async function renderApi() {
       ${row("data/changelog.json", "Records added, removed and changed by each sync.")}
       ${row("data/images.json", "Picture URL templates, plus the items that use the fallback host or have no picture.")}
     </table></div>
+    <div class="panel"><h3>Response shapes</h3><pre class="json">// Mirrors scripts/api.mjs. Upstream item fields are listed in data/current/items.json.
+
+// api/v1/items.json → ItemSummary[]
+ItemSummary = { Id: number, ShortName: string, DisplayName: string, Category: number,
+  CategoryName: string, Stack: number, Hidden: boolean, Image: string | null }
+
+// api/v1/items/{shortname}.json → the full upstream item, plus:
+Item = { ...upstream fields (Id, ShortName, DisplayName, Description, Stack, Hidden,
+         Category, Rarity, Flags, ItemMods, ItemMod_* …),
+  RedirectOf: string | null,   // base item shortname when this is a skin
+  CategoryName: string, RarityName: string, Image: string | null,
+  Blueprint: Blueprint | null,
+  UsedIn: string[],            // shortnames of items crafted from this one
+  Skins: string[] }            // shortnames of skins of this item
+
+// api/v1/items/by-id.json → { [id: string]: shortname }
+
+// api/v1/blueprints.json → Blueprint[]
+Blueprint = { Item: string, ItemId: number, CraftAmount: number, Time: number,
+  WorkbenchLevelRequired: number, ScrapRequired: number, ScrapFromRecycle: number,
+  UserCraftable: boolean, Rarity: number, NeedsSteamDLC: boolean, NeedsSteamItem: boolean,
+  RequireUnlockedItem: string | null,
+  Ingredients: { ShortName: string, Id: number, Amount: number }[] }
+
+// api/v1/index.json → { name, version, generated_at, data_updated_at,
+//   enums: { ItemCategory, Rarity }, endpoints, counts }</pre></div>
     <div class="panel"><h3>Example</h3><pre class="json">const item = await fetch("${esc(base)}api/v1/items/rifle.ak.json").then((r) => r.json());
 console.log(item.DisplayName, item.Id, item.Image, item.Blueprint?.Ingredients);</pre></div>
     <p class="note">Source and update workflow: <a href="${REPO}" rel="noopener">${REPO.replace("https://", "")}</a></p>`;
