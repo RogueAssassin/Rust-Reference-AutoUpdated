@@ -80,7 +80,9 @@ export function usedInIndex(blueprints) {
 
 /**
  * Compare two versions of a dataset. Returns null when nothing but ordering changed,
- * otherwise { before, after, added, removed, changed: [{ key, fields }] }.
+ * otherwise { before, after, added, removed, changed: [{ key, fields, values? }] }.
+ * `values` maps a field to [old, new] when both sides are short scalars, so the
+ * Changes page can show "DefaultValue: 0 → 1" instead of just the field name.
  */
 export function diffDataset(dataset, before, after) {
   const index = (list) => {
@@ -96,7 +98,11 @@ export function diffDataset(dataset, before, after) {
     if (JSON.stringify(old) === JSON.stringify(record)) continue;
     const fields = [...new Set([...Object.keys(old), ...Object.keys(record)])]
       .filter((f) => JSON.stringify(old[f]) !== JSON.stringify(record[f]));
-    changed.push({ key, fields });
+    const short = (v) => v == null || typeof v === "boolean" || typeof v === "number"
+      || (typeof v === "string" && v.length <= 40);
+    const values = {};
+    for (const f of fields) if (short(old[f]) && short(record[f])) values[f] = [old[f] ?? null, record[f] ?? null];
+    changed.push(Object.keys(values).length ? { key, fields, values } : { key, fields });
   }
   for (const key of a.keys()) if (!b.has(key)) removed.push(key);
   if (!added.length && !removed.length && !changed.length) return null;
