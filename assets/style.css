@@ -425,3 +425,7 @@ footer .build { font-family: var(--label); font-variant-numeric: tabular-nums; l
   .view-toggle button { min-width: 44px; }
   footer a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 10px; }
 }
+@media (max-width: 720px) {
+  .action { min-height: 44px; }
+  .mini { min-width: 44px; min-height: 44px; }
+}
