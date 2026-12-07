@@ -220,7 +220,8 @@ document.addEventListener("error", (event) => {
 }, true);
 
 const pill = ([text, tone = ""]) => `<span class="pill ${tone}">${esc(text)}</span>`;
-const copyButton = (label, value, primary = false) => `<button type="button" class="action ${primary ? "primary" : ""}" data-copy="${esc(value)}">${esc(label)}</button>`;
+const copyButton = (label, value, primary = false, name = null) =>
+  `<button type="button" class="action ${primary ? "primary" : ""}" data-copy="${esc(value)}"${name ? ` aria-label="${esc(name)}"` : ""}>${esc(label)}</button>`;
 const yesNo = (value) => (value ? '<span class="yes">Yes</span>' : '<span class="no">No</span>');
 const panel = (title, body, wide = false) => `<div class="panel ${wide ? "wide" : ""}"><h3>${esc(title)}</h3>${body}</div>`;
 // rows: [label, html, value-to-copy?]
@@ -416,7 +417,11 @@ async function renderDetail() {
       document.querySelector(`#results .row[data-key="${CSS.escape(lastKey)}"]`)?.focus({ preventScroll: true });
     });
   }
-  document.querySelectorAll("#results .row").forEach((row) => row.classList.toggle("active", row.dataset.key === key));
+  document.querySelectorAll("#results .row").forEach((row) => {
+    const active = row.dataset.key === key;
+    row.classList.toggle("active", active);
+    if (active) row.setAttribute("aria-current", "true"); else row.removeAttribute("aria-current");
+  });
   if (key == null) {
     $("#detail").innerHTML = welcome("Select a record", "Pick an entry from the list to see its details and copy server-ready values.");
     document.title = `${VIEWS[tab].label} · Rogue Rust Reference`;
@@ -491,9 +496,11 @@ async function renderList() {
   const start = (state.page - 1) * size;
   visible = found.slice(start, start + size);
 
-  $("#resultCount").textContent = found.length === records.length
+  // #resultCount is a status region: only touch it when the text changes, so paging doesn't re-announce.
+  const count = found.length === records.length
     ? `${num(records.length)} ${view.label.toLowerCase()}`
     : `${num(found.length)} of ${num(records.length)} ${view.label.toLowerCase()}`;
+  if ($("#resultCount").textContent !== count) $("#resultCount").textContent = count;
   $("#pageInfo").innerHTML = found.length
     ? `<span class="range">${num(start + 1)}–${num(start + visible.length)} · </span>page ${pages > 1
       ? `<input id="pageInput" type="number" inputmode="numeric" min="1" max="${pages}" value="${state.page}" aria-label="Page number, 1 to ${pages}">`
@@ -510,13 +517,17 @@ async function renderList() {
     const pills = view.pills?.(record) ?? [];
     const detail = view.tooltip?.(record) ?? sub;
     const tooltip = esc(title === detail ? title : `${title}\n${detail}`);
+    const current = key === state.key ? ' aria-current="true"' : "";
     if (mode === "grid") {
       // Tiles have no room for every pill, but warnings (e.g. Hidden) stay visible.
       const warnings = pills.filter(([, tone]) => tone === "warn");
-      return `<a class="row tile ${key === state.key ? "active" : ""}" href="${link(tab, key)}" data-key="${esc(key)}" title="${tooltip}">${picture}<b>${esc(title)}</b><small>${esc(sub)}</small>${warnings.length ? `<span class="pills">${warnings.map(pill).join("")}</span>` : ""}</a>`;
+      // Shortnames may wrap after a dot so variants like barricade.sandbags.half stay distinguishable.
+      const dotBreaks = (text) => esc(text).replace(/\./g, ".<wbr>");
+      const shortName = dotBreaks(sub);
+      return `<a class="row tile ${key === state.key ? "active" : ""}"${current} href="${link(tab, key)}" data-key="${esc(key)}" title="${tooltip}">${picture}<b>${dotBreaks(title)}</b><small>${shortName}</small>${warnings.length ? `<span class="pills">${warnings.map(pill).join("")}</span>` : ""}</a>`;
     }
     const subText = view.subStart ? `<small class="start-ellipsis"><bdi>${esc(sub)}</bdi></small>` : `<small>${esc(sub)}</small>`;
-    return `<a class="row ${key === state.key ? "active" : ""}" href="${link(tab, key)}" data-key="${esc(key)}" title="${tooltip}">${picture}<span class="row-text"><b>${esc(title)}</b>${subText}</span><span class="pills">${pills.map(pill).join("")}</span></a>`;
+    return `<a class="row ${key === state.key ? "active" : ""}"${current} href="${link(tab, key)}" data-key="${esc(key)}" title="${tooltip}">${picture}<span class="row-text"><b>${esc(title)}</b>${subText}</span><span class="pills">${pills.map(pill).join("")}</span></a>`;
   }).join("") || `<div class="empty-list">No matching records.<br><small>Try fewer words or clear the filters.</small>${
     state.q || Object.values(state.filters).some(Boolean) ? '<br><button type="button" class="action" data-clear>Clear search and filters</button>' : ""}</div>`;
   results.scrollTop = 0;
@@ -593,7 +604,7 @@ async function renderApi() {
   const built = await fetch("api/v1/index.json", { method: "HEAD" }).then((r) => r.ok, () => false);
   const row = (path, description, example = path) => `
     <tr><td><code>${esc(path)}</code><small>${esc(description)}</small></td>
-    <td class="nowrap"><a class="action" href="${esc(example)}" target="_blank" rel="noopener">Open</a> ${copyButton("Copy URL", base + example)}</td></tr>`;
+    <td class="nowrap"><a class="action" href="${esc(example)}" target="_blank" rel="noopener" aria-label="Open ${esc(example)} (new tab)">Open</a> ${copyButton("Copy URL", base + example, false, `Copy URL for ${example}`)}</td></tr>`;
   $("#page").innerHTML = `
     <div class="page-head"><h1>JSON API</h1>
       <p>Everything on this site is plain JSON served from GitHub Pages: no key, no rate limit of our own, CORS enabled. Base URL: <code>${esc(base)}</code></p></div>
@@ -752,10 +763,17 @@ document.addEventListener("keydown", (event) => {
   if ((event.key === "ArrowDown" || event.key === "ArrowUp") && VIEWS[state.tab] && (document.activeElement === document.body || document.activeElement?.closest("#q, #results"))) {
     if (!visible.length) return;
     event.preventDefault();
-    const index = visible.findIndex((record) => keyOf(state.tab, record) === state.key);
+    // Step from the focused row if there is one, otherwise from the open record.
+    const focusedKey = document.activeElement?.closest("#results .row")?.dataset.key;
+    const fromKey = focusedKey ?? state.key;
+    const index = visible.findIndex((record) => keyOf(state.tab, record) === fromKey);
     const next = visible[Math.min(visible.length - 1, Math.max(0, index + (event.key === "ArrowDown" ? 1 : -1)))];
-    location.hash = link(state.tab, keyOf(state.tab, next));
-    document.querySelector(`#results .row[data-key="${CSS.escape(keyOf(state.tab, next))}"]`)?.scrollIntoView({ block: "nearest" });
+    const nextKey = keyOf(state.tab, next);
+    location.hash = link(state.tab, nextKey);
+    const row = document.querySelector(`#results .row[data-key="${CSS.escape(nextKey)}"]`);
+    // Keep keyboard focus on the selection when navigating the list itself (not when typing in search).
+    if (focusedKey != null || document.activeElement === document.body) row?.focus({ preventScroll: true });
+    row?.scrollIntoView({ block: "nearest" });
   }
 });
 
