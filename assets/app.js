@@ -104,7 +104,13 @@ const VIEWS = {
     title: (r) => r.Name,
     sub: (r) => `${r.Type ?? "?"} · default ${r.DefaultValue ?? "none"}`,
     hay: (r) => [r.Name, r.Help, r.Type],
-    pills: (r) => [...(r.ServerAdmin ? [["Admin", "good"]] : []), ...(r.Saved ? [["Saved"]] : [])],
+    // Every convar is currently server-admin and server-side, so pills flag only the exceptions.
+    pills: (r) => [
+      ...(r.Saved ? [["Saved", "good"]] : []),
+      ...(r.ServerUser ? [["User"]] : []),
+      ...(r.Clientside ? [["Client"]] : []),
+      ...(r.ServerAdmin ? [] : [["Not admin", "warn"]]),
+    ],
     filters: [
       select("scope", "Scope", [
         ["", "All convars", () => true],
@@ -126,7 +132,8 @@ const VIEWS = {
     title: (r) => r.Name,
     sub: (r) => r.Help || "No help text",
     hay: (r) => [r.Name, r.Help],
-    pills: (r) => [...(r.Server ? [["Server", "good"]] : []), ...(r.Client ? [["Client"]] : []), ...(r.ServerUser ? [["User"]] : [])],
+    // Every command currently runs on the server, so pills flag only the exceptions.
+    pills: (r) => [...(r.ServerUser ? [["User", "good"]] : []), ...(r.Client ? [["Client"]] : []), ...(r.Server ? [] : [["Client only", "warn"]])],
     filters: [select("scope", "Scope", [
       ["", "All commands", () => true],
       ["server", "Server", (r) => r.Server],
@@ -463,7 +470,7 @@ async function renderList() {
     if (mode === "grid") {
       return `<a class="row tile ${key === state.key ? "active" : ""}" href="${link(tab, key)}" data-key="${esc(key)}" title="${esc(title)}">${picture}<b>${esc(title)}</b><small>${esc(sub)}</small></a>`;
     }
-    return `<a class="row ${key === state.key ? "active" : ""}" href="${link(tab, key)}" data-key="${esc(key)}">${picture}<span class="row-text"><b>${esc(title)}</b><small>${esc(sub)}</small></span><span class="pills">${(view.pills?.(record) ?? []).map(pill).join("")}</span></a>`;
+    return `<a class="row ${key === state.key ? "active" : ""}" href="${link(tab, key)}" data-key="${esc(key)}" title="${esc(title === sub ? title : `${title}\n${sub}`)}">${picture}<span class="row-text"><b>${esc(title)}</b><small>${esc(sub)}</small></span><span class="pills">${(view.pills?.(record) ?? []).map(pill).join("")}</span></a>`;
   }).join("") || `<div class="empty-list">No matching records.<br><small>Try fewer words or clear the filters.</small>${
     state.q || Object.values(state.filters).some(Boolean) ? '<br><button type="button" class="action" data-clear>Clear search and filters</button>' : ""}</div>`;
   results.scrollTop = 0;
