@@ -47,10 +47,14 @@ const categoryOptions = (pick) => [
     .map((n) => [String(n), categoryName(n), (r) => pick(r).Category === n])
     .sort((a, b) => a[1].localeCompare(b[1])),
 ];
+// Folder part of a prefab path, without the leading "assets/" and the file name (which is the title).
+const folderOf = (path) => String(path ?? "").replace(/^assets\//, "").replace(/\/[^/]*$/, "") || path;
 const prefabView = (label, help) => ({
   label, help,
   title: (r) => r.Name,
-  sub: (r) => r.Path,
+  sub: (r) => folderOf(r.Path),
+  subStart: true, // truncate the folder from the left so the nearest folder stays visible
+  tooltip: (r) => r.Path,
   hay: (r) => [r.Name, r.Path, r.ID, ...(r.Components ?? [])],
   icon: (r) => lookup.itemByPrefab.get(r.Path)?.ShortName,
   pills: (r) => (lookup.itemByPrefab.has(r.Path) ? [["Item", "good"]] : []),
@@ -405,6 +409,7 @@ async function renderDetail() {
   if (!record) {
     $("#detail").innerHTML = back + welcome("Record not found", `"${key}" is not in the current ${tab} dataset. It may have been removed upstream.`);
     document.title = `Not found · ${VIEWS[tab].label} · Rogue Rust Reference`;
+    $("#announce").textContent = "Record not found";
     return;
   }
   await revealSelected(tab, key);
@@ -414,7 +419,11 @@ async function renderDetail() {
     : consoleDetail(record, tab);
   $("#detail").innerHTML = back + html;
   $("#detail").scrollTop = 0;
-  document.title = `${search.get(record)?.title ?? key} · Rogue Rust Reference`;
+  const name = search.get(record)?.title ?? key;
+  document.title = `${name} · Rogue Rust Reference`;
+  // Announce only the record name; the detail pane itself is not a live region,
+  // so screen readers don't re-read the whole record on every selection.
+  $("#announce").textContent = `${name} details shown`;
 }
 
 // ---------- list ----------
@@ -436,7 +445,10 @@ async function renderList() {
   $("#q").placeholder = `Search ${view.label.toLowerCase()}…`;
   $("#viewToggle").hidden = !view.grid;
   const mode = view.grid ? state.view : "list";
-  document.querySelectorAll("#viewToggle button").forEach((b) => b.classList.toggle("active", b.dataset.view === mode));
+  document.querySelectorAll("#viewToggle button").forEach((b) => {
+    b.classList.toggle("active", b.dataset.view === mode);
+    b.setAttribute("aria-pressed", String(b.dataset.view === mode));
+  });
 
   let records;
   try {
@@ -458,7 +470,11 @@ async function renderList() {
   $("#resultCount").textContent = found.length === records.length
     ? `${num(records.length)} ${view.label.toLowerCase()}`
     : `${num(found.length)} of ${num(records.length)} ${view.label.toLowerCase()}`;
-  $("#pageInfo").textContent = found.length ? `${num(start + 1)}–${num(start + visible.length)} · page ${state.page} / ${pages}` : "0 results";
+  $("#pageInfo").innerHTML = found.length
+    ? `<span class="range">${num(start + 1)}–${num(start + visible.length)} · </span>page ${pages > 1
+      ? `<input id="pageInput" type="number" inputmode="numeric" min="1" max="${pages}" value="${state.page}" aria-label="Page number, 1 to ${pages}">`
+      : state.page} / ${num(pages)}`
+    : "0 results";
   $("#prev").disabled = state.page <= 1;
   $("#next").disabled = state.page >= pages;
 
@@ -467,10 +483,16 @@ async function renderList() {
   results.innerHTML = visible.map((record) => {
     const key = keyOf(tab, record), { title, sub } = search.get(record);
     const picture = view.icon ? icon(view.icon(record) ?? null, mode === "grid" ? "lg" : "", title) : "";
+    const pills = view.pills?.(record) ?? [];
+    const detail = view.tooltip?.(record) ?? sub;
+    const tooltip = esc(title === detail ? title : `${title}\n${detail}`);
     if (mode === "grid") {
-      return `<a class="row tile ${key === state.key ? "active" : ""}" href="${link(tab, key)}" data-key="${esc(key)}" title="${esc(title)}">${picture}<b>${esc(title)}</b><small>${esc(sub)}</small></a>`;
+      // Tiles have no room for every pill, but warnings (e.g. Hidden) stay visible.
+      const warnings = pills.filter(([, tone]) => tone === "warn");
+      return `<a class="row tile ${key === state.key ? "active" : ""}" href="${link(tab, key)}" data-key="${esc(key)}" title="${tooltip}">${picture}<b>${esc(title)}</b><small>${esc(sub)}</small>${warnings.length ? `<span class="pills">${warnings.map(pill).join("")}</span>` : ""}</a>`;
     }
-    return `<a class="row ${key === state.key ? "active" : ""}" href="${link(tab, key)}" data-key="${esc(key)}" title="${esc(title === sub ? title : `${title}\n${sub}`)}">${picture}<span class="row-text"><b>${esc(title)}</b><small>${esc(sub)}</small></span><span class="pills">${(view.pills?.(record) ?? []).map(pill).join("")}</span></a>`;
+    const subText = view.subStart ? `<small class="start-ellipsis"><bdi>${esc(sub)}</bdi></small>` : `<small>${esc(sub)}</small>`;
+    return `<a class="row ${key === state.key ? "active" : ""}" href="${link(tab, key)}" data-key="${esc(key)}" title="${tooltip}">${picture}<span class="row-text"><b>${esc(title)}</b>${subText}</span><span class="pills">${pills.map(pill).join("")}</span></a>`;
   }).join("") || `<div class="empty-list">No matching records.<br><small>Try fewer words or clear the filters.</small>${
     state.q || Object.values(state.filters).some(Boolean) ? '<br><button type="button" class="action" data-clear>Clear search and filters</button>' : ""}</div>`;
   results.scrollTop = 0;
@@ -636,6 +658,13 @@ $("#viewToggle").addEventListener("click", (event) => {
   try { localStorage.setItem("view", view); } catch { /* storage unavailable */ }
   renderList();
 });
+$("#pageInfo").addEventListener("change", (event) => {
+  if (event.target.id !== "pageInput") return;
+  const page = Number.parseInt(event.target.value, 10);
+  if (!Number.isFinite(page)) { event.target.value = state.page; return; }
+  state.page = page; // renderList clamps to the valid range
+  renderList().then(() => $("#pageInput")?.focus());
+});
 $("#prev").addEventListener("click", () => { state.page--; renderList(); });
 $("#next").addEventListener("click", () => { state.page++; renderList(); });
 
@@ -658,8 +687,23 @@ async function copyText(value) {
   }
 }
 
+// Skip links move focus without touching the hash (the hash is the router).
+function skipTo(target) {
+  if (target === "results") {
+    const row = $("#results .row.active") ?? $("#results .row");
+    if (!$("#workspace").hidden && row) { row.focus(); return; }
+    ($("#workspace").hidden ? $("#page") : $("#results")).focus();
+    return;
+  }
+  if ($("#workspace").hidden) { $("#page").focus(); return; }
+  if (window.matchMedia("(max-width: 720px)").matches && !state.key) { $("#results").focus(); return; }
+  $("#detail").focus();
+}
+
 let toastTimer;
 document.addEventListener("click", async (event) => {
+  const skip = event.target.closest("[data-skip]");
+  if (skip) { skipTo(skip.dataset.skip); return; }
   if (event.target.closest("[data-clear]")) { clearSearch(); $("#q").focus(); return; }
   const button = event.target.closest("[data-copy]");
   if (!button) return;
