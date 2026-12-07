@@ -5,7 +5,7 @@ const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&
 const num = (value) => Number(value).toLocaleString();
 const link = (tab, key) => `#${tab}/${encodeURIComponent(key)}`;
 const REPO = "https://github.com/RogueAssassin/Rust-Reference-AutoUpdated";
-const PAGE_SIZE = { list: 50, grid: 72 };
+const PAGE_SIZE = { list: 50, grid: 72, narrow: 24 };
 
 // ---------- data ----------
 
@@ -201,6 +201,8 @@ function matches(dataset, records) {
     out.sort(byName);
     if (sort === "name-desc") out.reverse();
   }
+  // "Best match" sinks hidden/internal records (e.g. "#barricade…") below playable ones; the sort is stable.
+  if (state.sort === "auto") out.sort((a, b) => Number(Boolean(a.Hidden)) - Number(Boolean(b.Hidden)));
   return out;
 }
 
@@ -255,7 +257,7 @@ function duration(seconds) {
 function rawPanel(record, sources) {
   return `<details class="panel wide raw"><summary>Raw JSON<span>${sources.map(([label, href]) => `<a href="${esc(href)}" target="_blank" rel="noopener">${esc(label)}</a>`).join("")}</span></summary>
     <button type="button" class="action raw-copy" data-copy="${esc(JSON.stringify(record, null, 2))}">Copy JSON</button>
-    <pre class="json">${esc(JSON.stringify(record, null, 2))}</pre></details>`;
+    <pre class="json" tabindex="0" role="region" aria-label="Raw record JSON">${esc(JSON.stringify(record, null, 2))}</pre></details>`;
 }
 
 // ---------- detail views ----------
@@ -489,15 +491,23 @@ async function renderList() {
 
   let records;
   try {
-    if (!cache[`data/current/${tab}.json`]) $("#results").innerHTML = '<div class="empty-list">Loading…</div>';
+    if (!cache[`data/current/${tab}.json`]) {
+      $("#results").innerHTML = '<div class="empty-list">Loading…</div>';
+      $("#resultCount").textContent = "Loading…";
+      $("#workspace").setAttribute("aria-busy", "true");
+    }
     [records] = await Promise.all([load(tab), core]);
   } catch (error) {
     $("#results").innerHTML = `<div class="empty-list">Could not load this dataset.<br><small>${esc(error.message)}</small></div>`;
+    $("#resultCount").textContent = "Not loaded";
+    $("#workspace").removeAttribute("aria-busy");
     return;
   }
   if (state.tab !== tab) return;
+  $("#workspace").removeAttribute("aria-busy");
   const found = matches(tab, describe(tab, records));
-  const size = PAGE_SIZE[mode];
+  // Phones get shorter pages so the pager is never thousands of pixels away.
+  const size = window.matchMedia("(max-width: 720px)").matches ? PAGE_SIZE.narrow : PAGE_SIZE[mode];
   listing = { tab, found, size };
   const pages = Math.max(1, Math.ceil(found.length / size));
   state.page = Math.min(Math.max(1, state.page), pages);
@@ -575,6 +585,7 @@ function ago(iso) {
 
 async function renderChanges() {
   const log = await fetchJson("data/changelog.json", []);
+  if (state.tab !== "changes") return;
   const groups = new Map();
   for (const entry of log) groups.set(entry.at, [...(groups.get(entry.at) ?? []), entry]);
   const list = (label, tone, entry, keys, total) => {
@@ -609,7 +620,9 @@ async function renderChanges() {
 async function renderApi() {
   const base = new URL(".", location.href).href;
   const meta = await fetchJson("data/metadata.json", {});
-  const built = await fetch("api/v1/index.json", { method: "HEAD" }).then((r) => r.ok, () => false);
+  if (state.tab !== "api") return;
+  // checked_at is stamped by the same deploy step that generates api/v1, so no probe request is needed.
+  const built = Boolean(meta.checked_at);
   const row = (path, description, example = path) => `
     <tr><td><code>${esc(path)}</code><small>${esc(description)}</small></td>
     <td class="nowrap"><a class="action" href="${esc(example)}" target="_blank" rel="noopener" aria-label="Open ${esc(example)} (new tab)">Open</a> ${copyButton("Copy URL", base + example, false, `Copy URL for ${example}`)}</td></tr>`;
@@ -630,7 +643,7 @@ async function renderApi() {
       ${row("data/changelog.json", "Records added, removed and changed by each sync.")}
       ${row("data/images.json", "Picture URL templates, plus the items that use the fallback host or have no picture.")}
     </table></div>
-    <div class="panel"><h3>Response shapes</h3><pre class="json">// Mirrors scripts/api.mjs. Upstream item fields are listed in data/current/items.json.
+    <div class="panel"><h3>Response shapes</h3><pre class="json" tabindex="0" role="region" aria-label="Response shapes">// Mirrors scripts/api.mjs. Upstream item fields are listed in data/current/items.json.
 
 // api/v1/items.json → ItemSummary[]
 ItemSummary = { Id: number, ShortName: string, DisplayName: string, Category: number,
@@ -656,7 +669,7 @@ Blueprint = { Item: string, ItemId: number, CraftAmount: number, Time: number,
 
 // api/v1/index.json → { name, version, generated_at, data_updated_at,
 //   enums: { ItemCategory, Rarity }, endpoints, counts }</pre></div>
-    <div class="panel"><h3>Example</h3><pre class="json">const item = await fetch("${esc(base)}api/v1/items/rifle.ak.json").then((r) => r.json());
+    <div class="panel"><h3>Example</h3><pre class="json" tabindex="0" role="region" aria-label="Example code">const item = await fetch("${esc(base)}api/v1/items/rifle.ak.json").then((r) => r.json());
 console.log(item.DisplayName, item.Id, item.Image, item.Blueprint?.Ingredients);</pre></div>
     <p class="note">Source and update workflow: <a href="${REPO}" rel="noopener">${REPO.replace("https://", "")}</a></p>`;
 }
@@ -686,7 +699,7 @@ function markTab() {
 }
 
 async function route() {
-  const [rawTab, ...rest] = location.hash.slice(1).split("/");
+  const [rawTab, ...rest] = location.hash.slice(1).replace(/^\/+/, "").split("/"); // tolerate "#/items"
   const tab = VIEWS[rawTab] || PAGES[rawTab] ? rawTab : "items";
   let key = null;
   try { key = rest.length ? decodeURIComponent(rest.join("/")) : null; } catch { /* malformed link: show the list */ }
@@ -698,11 +711,22 @@ async function route() {
   const isPage = Boolean(PAGES[tab]);
   $("#workspace").hidden = isPage;
   $("#page").hidden = !isPage;
+  document.body.classList.toggle("is-page", isPage);
   if (isPage) {
     document.body.classList.remove("has-detail");
     document.title = `${PAGES[tab]} · Rogue Rust Reference`;
+    if (tabChanged) {
+      $("#page").innerHTML = `<div class="page-head"><h1>${PAGES[tab]}</h1><p>Loading…</p></div>`;
+      $("#page").setAttribute("aria-busy", "true");
+    }
     await (tab === "changes" ? renderChanges() : renderApi());
+    if (state.tab === tab) $("#page").removeAttribute("aria-busy");
     return;
+  }
+  if (tabChanged) {
+    // Clear the previous dataset's record and counts so nothing stale shows while this one loads.
+    $("#detail").innerHTML = "";
+    $("#pageInfo").innerHTML = "";
   }
   if (tabChanged || !$("#results").children.length) {
     $("#q").value = "";
