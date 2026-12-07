@@ -213,6 +213,9 @@ main { flex: 1; padding: 12px 20px 20px; min-width: 0; }
 /* ---------- pictures & pills ---------- */
 .icon { width: 38px; height: 38px; flex: none; object-fit: contain; border-radius: var(--r-md); background: var(--surface-3); }
 .icon.lg { width: 72px; height: 72px; background: none; }
+/* Placeholder pulse until the picture arrives; the class is set by a load listener. */
+img.icon:not(.loaded) { background: var(--surface-3); animation: icon-pulse 1.2s ease-in-out infinite; }
+@keyframes icon-pulse { 50% { opacity: .45; } }
 .icon.xl { width: 148px; height: 148px; border-radius: var(--radius); border: 1px solid var(--line); background: var(--surface-2); padding: 8px; }
 .icon.empty { display: grid; place-items: center; color: var(--faint); font: 700 var(--fs-base) var(--label); }
 .icon.lg.empty { font-size: 26px; background: var(--surface-3); }
@@ -257,6 +260,8 @@ main { flex: 1; padding: 12px 20px 20px; min-width: 0; }
 .kv:last-child { border-bottom: 0; }
 .kv > span { padding: 7px 14px; color: var(--muted); font-size: var(--fs-sm); }
 .kv > b { padding: 7px 14px 7px 0; font: var(--fs-sm)/1.5 var(--mono); font-weight: 400; overflow-wrap: anywhere; }
+/* Paths carry <wbr> after each slash; only break inside a segment if it alone is too long. */
+.path { overflow-wrap: break-word; }
 .kv i { color: var(--muted); font-style: normal; }
 .mini { margin-left: 6px; padding: 0 4px; border: 0; background: none; color: var(--muted); cursor: pointer; font-size: var(--fs-md); }
 .mini:hover { color: var(--accent); }
@@ -304,6 +309,9 @@ main { flex: 1; padding: 12px 20px 20px; min-width: 0; }
 .change > summary h2 { font-size: var(--fs-base); }
 .change > summary span { margin-left: auto; color: var(--muted); font-size: var(--fs-sm); text-align: right; }
 .change-list .tags a i { color: var(--muted); font-style: normal; }
+/* Record links here are already boxed tags, so they use neutral text and take the accent on hover. */
+.change-list .tags a { color: var(--text-2); }
+.change-list .tags a:hover { color: var(--text); border-color: var(--accent); text-decoration: none; }
 .change section { padding: 12px 16px; }
 .change section + section { border-top: 1px solid var(--line-soft); }
 .change section h3 { font-size: var(--fs-base); display: flex; gap: 10px; align-items: baseline; }
@@ -389,4 +397,4 @@ footer {
   table.api td.nowrap { text-align: left; padding-top: 0; }
   table.api tr td:first-child { border-bottom: 0; }
 }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

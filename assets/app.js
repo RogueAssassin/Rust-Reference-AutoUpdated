@@ -155,6 +155,7 @@ const state = { tab: "items", key: null, q: "", filters: {}, sort: "auto", page:
 try { state.view = localStorage.getItem("view") === "grid" ? "grid" : "list"; } catch { /* storage unavailable */ }
 let visible = []; // records on the current page, in order
 let listing = { tab: null, found: [], size: 50 }; // full filtered list behind the current page
+let listReturn = null; // { tab, key, y }: where to put the mobile list back after closing a record
 const search = new WeakMap(); // record -> { title, sub, hay }
 
 function describe(dataset, records) {
@@ -204,6 +205,10 @@ function icon(shortName, size = "", label = shortName) {
   if (!url) return `<span class="icon ${size} empty" aria-hidden="true">${letter}</span>`;
   return `<img class="icon ${size}" src="${esc(url)}" alt="" loading="lazy" decoding="async" data-letter="${letter}">`;
 }
+// Pictures show a pulsing placeholder until they load (load events do not bubble either).
+document.addEventListener("load", (event) => {
+  if (event.target instanceof HTMLImageElement && event.target.classList.contains("icon")) event.target.classList.add("loaded");
+}, true);
 // Image errors do not bubble, so catch them in the capture phase and swap in a placeholder.
 document.addEventListener("error", (event) => {
   const img = event.target;
@@ -220,7 +225,7 @@ const yesNo = (value) => (value ? '<span class="yes">Yes</span>' : '<span class=
 const panel = (title, body, wide = false) => `<div class="panel ${wide ? "wide" : ""}"><h3>${esc(title)}</h3>${body}</div>`;
 // rows: [label, html, value-to-copy?]
 const kv = (rows) => rows.filter(Boolean).map(([label, html, copy]) =>
-  `<div class="kv"><span>${esc(label)}</span><b>${html}${copy != null ? `<button type="button" class="mini" data-copy="${esc(copy)}" title="Copy ${esc(label)}" aria-label="Copy ${esc(label)}">⧉</button>` : ""}</b></div>`).join("");
+  `<div class="kv"><span>${esc(label)}</span><b>${html}${copy != null ? `<button type="button" class="mini" data-copy="${esc(copy)}" title="Copy ${esc(label)}" aria-label="Copy ${esc(label)} value">⧉</button>` : ""}</b></div>`).join("");
 const text = (value) => esc(value);
 
 function itemChip(shortName, amount) {
@@ -228,8 +233,10 @@ function itemChip(shortName, amount) {
   return `<a class="chip" href="${link("items", shortName)}">${icon(shortName)}<span><b>${esc(item?.DisplayName ?? shortName)}</b><small>${esc(shortName)}</small></span>${amount != null ? `<em>×${num(amount)}</em>` : ""}</a>`;
 }
 const chipGrid = (shortNames) => `<div class="chips">${shortNames.map((name) => itemChip(name)).join("")}</div>`;
+// Let long paths wrap after a slash (or a dot in long file names) rather than mid-word.
+const pathText = (path) => `<span class="path">${esc(path).replace(/([/.])/g, "$1<wbr>")}</span>`;
 function prefabLink(path) {
-  return `<a href="${link("entities", path)}">${esc(path)}</a>`;
+  return `<a href="${link("entities", path)}">${pathText(path)}</a>`;
 }
 function duration(seconds) {
   if (seconds < 60) return `${Number(seconds.toFixed(1))}s`;
@@ -333,7 +340,7 @@ function prefabDetail(record, tab) {
       ${item ? `<span class="hero-image">${icon(item.ShortName, "xl")}</span>` : ""}
       <div class="hero-body">
         <h2>${esc(record.Name)}</h2>
-        <div class="sub"><code>${esc(record.Path)}</code></div>
+        <div class="sub"><code>${pathText(record.Path)}</code></div>
         <div class="actions">
           ${copyButton("Copy path", record.Path, true)}
           ${copyButton("Copy ID", record.ID)}
@@ -345,7 +352,7 @@ function prefabDetail(record, tab) {
       ${panel("Overview", kv([
         ["Name", text(record.Name), record.Name],
         ["Prefab ID", text(record.ID), record.ID],
-        ["Path", text(record.Path), record.Path],
+        ["Path", pathText(record.Path), record.Path],
         record.Type && ["Type", text(record.Type)],
       ]), !item)}
       ${item ? panel("Linked item", `<div class="chips single">${itemChip(item.ShortName)}</div>`) : ""}
@@ -379,7 +386,8 @@ function consoleDetail(record, tab) {
         ["Name", text(record.Name), record.Name],
         isConvar && ["Type", text(record.Type ?? "unknown")],
         isConvar && ["Default", record.DefaultValue == null ? "<i>none</i>" : text(record.DefaultValue), record.DefaultValue],
-        ["Help", record.Help ? text(record.Help) : "<i>none</i>"],
+        // Help text already appears under the title; only note its absence here.
+        !record.Help && ["Help", "<i>none</i>"],
       ]))}
       ${panel("Scope", kv(flags.map(([label, value]) => [label, yesNo(value)])))}
       ${rawPanel(record, [[`${tab}.json`, `data/current/${tab}.json`]])}
@@ -391,7 +399,23 @@ const welcome = (title, message) => `<div class="welcome"><span class="logo ghos
 async function renderDetail() {
   const { tab, key } = state;
   if (!VIEWS[tab]) return;
+  // Single-column layout: the list and the record replace each other, so remember
+  // where the list was and return there (with the row focused) on the way back.
+  const single = window.matchMedia("(max-width: 720px)").matches;
+  const wasDetail = document.body.classList.contains("has-detail");
+  if (single && key != null && !wasDetail) {
+    listReturn = { tab, key, y: window.scrollY };
+    requestAnimationFrame(() => window.scrollTo(0, 0)); // open the record at its top
+  }
   document.body.classList.toggle("has-detail", key != null);
+  if (single && key == null && wasDetail && listReturn?.tab === tab) {
+    const { key: lastKey, y } = listReturn;
+    listReturn = null;
+    requestAnimationFrame(() => {
+      window.scrollTo(0, y);
+      document.querySelector(`#results .row[data-key="${CSS.escape(lastKey)}"]`)?.focus({ preventScroll: true });
+    });
+  }
   document.querySelectorAll("#results .row").forEach((row) => row.classList.toggle("active", row.dataset.key === key));
   if (key == null) {
     $("#detail").innerHTML = welcome("Select a record", "Pick an entry from the list to see its details and copy server-ready values.");
@@ -539,7 +563,11 @@ async function renderChanges() {
     const more = total - keys.length;
     return `<div class="change-list"><h4 class="${tone}">${label} ${num(total)}</h4><div class="tags">${keys.map((k) => {
       const key = k.key ?? k;
-      const fields = k.fields?.length ? ` <i>${esc(k.fields.join(", "))}</i>` : "";
+      // Newer changelog entries carry [old, new] for short scalar fields.
+      const shown = (v) => (v === null ? "none" : String(v));
+      const fields = k.fields?.length ? ` <i>${k.fields.map((f) => k.values?.[f]
+        ? `${esc(f)}: ${esc(shown(k.values[f][0]))} → ${esc(shown(k.values[f][1]))}`
+        : esc(f)).join(", ")}</i>` : "";
       return tone === "removed" ? `<span>${esc(key)}</span>` : `<a href="${link(entry.dataset, key)}">${esc(key)}${fields}</a>`;
     }).join("")}${more > 0 ? `<span class="more">+${num(more)} more</span>` : ""}</div></div>`;
   };
