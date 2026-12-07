@@ -10,6 +10,10 @@
   <link rel="stylesheet" href="assets/style.css">
 </head>
 <body>
+  <nav class="skip-links" aria-label="Skip links">
+    <button type="button" data-skip="results">Skip to results</button>
+    <button type="button" data-skip="detail">Skip to details</button>
+  </nav>
   <header class="top">
     <a class="brand" href="#items">
       <span class="logo">R</span>
@@ -50,12 +54,13 @@
           <button type="button" id="next">Next ›</button>
         </div>
       </aside>
-      <section id="detail" class="detail" aria-live="polite"></section>
+      <section id="detail" class="detail" tabindex="-1" aria-label="Record details"></section>
     </section>
-    <section class="page" id="page" hidden></section>
+    <section class="page" id="page" tabindex="-1" hidden></section>
   </main>
 
   <div id="toast" class="toast" role="status"></div>
+  <p id="announce" class="sr-only" aria-live="polite"></p>
   <footer>
     <span>Rogue Rust Reference · RogueAssassin</span>
     <span>Data mirrored from Carbon's metadata API. Item pictures © Facepunch Studios. Not affiliated with Facepunch or Carbon.</span>
