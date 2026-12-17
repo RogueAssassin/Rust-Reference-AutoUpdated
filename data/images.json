@@ -10,9 +10,14 @@
     "base.single.shelves",
     "base.vertical.barrel",
     "batteringram.head.repair",
+    "door.double.hinged.metal.founders",
+    "door.hinged.metal.founders",
+    "lock.code.cobalt",
     "minigunammopack",
     "parachute.deployed",
+    "tattoochair",
     "vehicle.chassis",
-    "vehicle.module"
+    "vehicle.module",
+    "vest.metal.cobalt"
   ]
 }

@@ -1,61 +1,62 @@
 {
   "schema": 2,
-  "updated_at": "2026-11-26T08:10:24.018Z",
+  "updated_at": "2026-12-17T21:59:54.058Z",
   "source": "Carbon Rust metadata API",
   "datasets": {
     "items": {
-      "count": 1317,
-      "bytes": 972527,
-      "sha256": "cef4ef9c6a9e7b9f1b1b0f44137ebcafe3d5d9cf257bb23b32a7982b616e99db",
+      "count": 1322,
+      "bytes": 978897,
+      "sha256": "15a0df99494fe938c22f9bbd1fdb64a98700ea7ad49a1893fc57f09af70dbe08",
       "source": "https://api.carbonmod.gg/meta/rust/items.json",
       "changed": true,
-      "changed_at": "2026-11-26T08:10:24.018Z"
+      "changed_at": "2026-12-17T21:59:54.058Z"
     },
     "blueprints": {
-      "count": 668,
-      "bytes": 1286270,
-      "sha256": "fdf0be18e9c8f5720d8405e328171c24cac6bfdbb997ccaa231ec0171b3d0159",
+      "count": 670,
+      "bytes": 1290753,
+      "sha256": "92b5c8945ec674e78c24810e211188b904da426ed90dc539388b963aa46e22e7",
       "source": "https://api.carbonmod.gg/meta/rust/blueprints.json",
       "changed": true,
-      "changed_at": "2026-11-26T08:10:24.018Z"
+      "changed_at": "2026-12-17T21:59:54.058Z"
     },
     "entities": {
-      "count": 2428,
-      "bytes": 471057,
-      "sha256": "257d440f3d7f201cca6bc57fa53566f88603feae7a5824953d85df905719debb",
+      "count": 2432,
+      "bytes": 471090,
+      "sha256": "fe7ba38f3bdb6b10d1cebcf389a98accf0ba036a4b6854e74e2e348de5db35ce",
       "source": "https://api.carbonmod.gg/meta/rust/entities.json",
       "changed": true,
-      "changed_at": "2026-11-26T08:10:24.018Z"
+      "changed_at": "2026-12-17T21:59:54.058Z"
     },
     "prefabs": {
-      "count": 6889,
-      "bytes": 1276239,
-      "sha256": "f8d7beb91812ed7df6e8a6d7b956cf090aa3546149acc057d839ef655dd9ce84",
+      "count": 7012,
+      "bytes": 1296228,
+      "sha256": "9f7d29300b820aebbc629e23702b058d6bec02f54bdd92f620b8aef6b3c0d7cf",
       "source": "https://api.carbonmod.gg/meta/rust/prefabs.json",
-      "changed": false,
-      "changed_at": "2026-11-05T19:53:59.264Z"
+      "changed": true,
+      "changed_at": "2026-12-17T21:59:54.058Z"
     },
     "convars": {
-      "count": 1273,
-      "bytes": 327020,
-      "sha256": "e4636f8bac97f87097ec093920a943d5c4d806d35bd60d68717dea5df809abd7",
+      "count": 1229,
+      "bytes": 313729,
+      "sha256": "4de883c35e6df504510a45d58e014190e110619aa0b8d0ec3cbad416e4389c55",
       "source": "https://api.carbonmod.gg/meta/rust/convars.json",
       "changed": true,
-      "changed_at": "2026-11-26T08:10:24.018Z"
+      "changed_at": "2026-12-17T21:59:54.058Z"
     },
     "commands": {
-      "count": 782,
-      "bytes": 144440,
-      "sha256": "5b3aad24855ea81f144099c4bd9f1255886d37029217d141fcff781c4eb4556f",
+      "count": 788,
+      "bytes": 145554,
+      "sha256": "69934b160824504026652b24a82f4118f38973daffa04bd9c1580ff5a1a6c74c",
       "source": "https://api.carbonmod.gg/meta/rust/commands.json",
       "changed": true,
-      "changed_at": "2026-11-26T08:10:24.018Z"
+      "changed_at": "2026-12-17T21:59:54.058Z"
     }
   },
   "changed_datasets": [
     "items",
     "blueprints",
     "entities",
+    "prefabs",
     "convars",
     "commands"
   ]

@@ -1,5 +1,1051 @@
 [
   {
+    "at": "2026-12-17T21:59:54.058Z",
+    "dataset": "items",
+    "before": 1317,
+    "after": 1322,
+    "totals": {
+      "added": 5,
+      "removed": 0,
+      "changed": 24
+    },
+    "added": [
+      "door.double.hinged.metal.founders",
+      "door.hinged.metal.founders",
+      "vest.metal.cobalt",
+      "tattoochair",
+      "lock.code.cobalt"
+    ],
+    "removed": [],
+    "changed": [
+      {
+        "key": "sculpture.ice",
+        "fields": [
+          "Hidden",
+          "SteamStoreItem",
+          "ItemMods"
+        ],
+        "values": {
+          "Hidden": [
+            true,
+            false
+          ]
+        }
+      },
+      {
+        "key": "abovegroundpool",
+        "fields": [
+          "SteamDlcItem"
+        ]
+      },
+      {
+        "key": "beachchair",
+        "fields": [
+          "SteamDlcItem"
+        ]
+      },
+      {
+        "key": "beachparasol",
+        "fields": [
+          "SteamDlcItem"
+        ]
+      },
+      {
+        "key": "beachtable",
+        "fields": [
+          "SteamDlcItem"
+        ]
+      },
+      {
+        "key": "beachtowel",
+        "fields": [
+          "SteamDlcItem"
+        ]
+      },
+      {
+        "key": "boogieboard",
+        "fields": [
+          "SteamDlcItem"
+        ]
+      },
+      {
+        "key": "innertube",
+        "fields": [
+          "SteamDlcItem"
+        ]
+      },
+      {
+        "key": "innertube.horse",
+        "fields": [
+          "RedirectOf",
+          "SteamDlcItem"
+        ]
+      },
+      {
+        "key": "innertube.unicorn",
+        "fields": [
+          "RedirectOf",
+          "SteamDlcItem"
+        ]
+      },
+      {
+        "key": "tool.instant_camera",
+        "fields": [
+          "SteamDlcItem"
+        ]
+      },
+      {
+        "key": "paddlingpool",
+        "fields": [
+          "SteamDlcItem"
+        ]
+      },
+      {
+        "key": "photoframe.landscape",
+        "fields": [
+          "SteamDlcItem"
+        ]
+      },
+      {
+        "key": "photoframe.large",
+        "fields": [
+          "SteamDlcItem"
+        ]
+      },
+      {
+        "key": "photoframe.portrait",
+        "fields": [
+          "SteamDlcItem"
+        ]
+      },
+      {
+        "key": "sunglasses02black",
+        "fields": [
+          "RedirectOf",
+          "SteamDlcItem"
+        ]
+      },
+      {
+        "key": "sunglasses02camo",
+        "fields": [
+          "RedirectOf",
+          "SteamDlcItem"
+        ]
+      },
+      {
+        "key": "sunglasses02red",
+        "fields": [
+          "RedirectOf",
+          "SteamDlcItem"
+        ]
+      },
+      {
+        "key": "sunglasses03black",
+        "fields": [
+          "RedirectOf",
+          "SteamDlcItem"
+        ]
+      },
+      {
+        "key": "sunglasses03chrome",
+        "fields": [
+          "RedirectOf",
+          "SteamDlcItem"
+        ]
+      },
+      {
+        "key": "sunglasses03gold",
+        "fields": [
+          "RedirectOf",
+          "SteamDlcItem"
+        ]
+      },
+      {
+        "key": "sunglasses",
+        "fields": [
+          "SteamDlcItem"
+        ]
+      },
+      {
+        "key": "gun.water",
+        "fields": [
+          "SteamDlcItem"
+        ]
+      },
+      {
+        "key": "pistol.water",
+        "fields": [
+          "SteamDlcItem"
+        ]
+      }
+    ]
+  },
+  {
+    "at": "2026-12-17T21:59:54.058Z",
+    "dataset": "blueprints",
+    "before": 668,
+    "after": 670,
+    "totals": {
+      "added": 2,
+      "removed": 0,
+      "changed": 15
+    },
+    "added": [
+      "sculpture.ice",
+      "tattoochair"
+    ],
+    "removed": [],
+    "changed": [
+      {
+        "key": "abovegroundpool",
+        "fields": [
+          "Item"
+        ]
+      },
+      {
+        "key": "beachchair",
+        "fields": [
+          "Item"
+        ]
+      },
+      {
+        "key": "beachparasol",
+        "fields": [
+          "Item"
+        ]
+      },
+      {
+        "key": "beachtable",
+        "fields": [
+          "Item"
+        ]
+      },
+      {
+        "key": "beachtowel",
+        "fields": [
+          "Item"
+        ]
+      },
+      {
+        "key": "boogieboard",
+        "fields": [
+          "Item"
+        ]
+      },
+      {
+        "key": "innertube",
+        "fields": [
+          "Item"
+        ]
+      },
+      {
+        "key": "tool.instant_camera",
+        "fields": [
+          "Item"
+        ]
+      },
+      {
+        "key": "paddlingpool",
+        "fields": [
+          "Item"
+        ]
+      },
+      {
+        "key": "photoframe.landscape",
+        "fields": [
+          "Item"
+        ]
+      },
+      {
+        "key": "photoframe.large",
+        "fields": [
+          "Item"
+        ]
+      },
+      {
+        "key": "photoframe.portrait",
+        "fields": [
+          "Item"
+        ]
+      },
+      {
+        "key": "sunglasses",
+        "fields": [
+          "Item"
+        ]
+      },
+      {
+        "key": "gun.water",
+        "fields": [
+          "Item"
+        ]
+      },
+      {
+        "key": "pistol.water",
+        "fields": [
+          "Item"
+        ]
+      }
+    ]
+  },
+  {
+    "at": "2026-12-17T21:59:54.058Z",
+    "dataset": "entities",
+    "before": 2428,
+    "after": 2432,
+    "totals": {
+      "added": 7,
+      "removed": 3,
+      "changed": 45
+    },
+    "added": [
+      "assets/prefabs/tools/tattoo_gun/tattoo_gun.entity.prefab",
+      "assets/prefabs/locks/keypad/skins/cobalt_codelock/lock.code.cobalt.prefab",
+      "assets/prefabs/building/door.hinged/skins/premium_founders_door/door.hinged.metal.founders.prefab",
+      "assets/prefabs/deployable/tattoochair/tattoochair.stool.prefab",
+      "assets/prefabs/deployable/sculptures/icesculpture/sculpture.ice.io.prefab",
+      "assets/prefabs/deployable/tattoochair/tattoochair.deployed.prefab",
+      "assets/prefabs/building/door.double.hinged/skins/premium_founders_door_double/door.double.hinged.metal.founders.prefab"
+    ],
+    "removed": [
+      "assets/rust.ai/agents/npcplayer/humannpc/scientist/gen2/npclevelscript/npcgrenade.smoke.prefab",
+      "assets/rust.ai/agents/npcplayer/npcplayertest.prefab",
+      "assets/rust.ai/agents/fish/shark_unused.prefab"
+    ],
+    "changed": [
+      {
+        "key": "assets/prefabs/npc/bandit/missionproviders/missionprovider_floatingcity_a.prefab",
+        "fields": [
+          "Components"
+        ]
+      },
+      {
+        "key": "assets/bundled/prefabs/deepsea/deepsea_floatingcity2.prefab",
+        "fields": [
+          "Components"
+        ]
+      },
+      {
+        "key": "assets/bundled/prefabs/static/door.hinged.elevator_inside_door_dilapidated.prefab",
+        "fields": [
+          "Components"
+        ]
+      },
+      {
+        "key": "assets/bundled/prefabs/deepsea/deepsea_floatingcity4.prefab",
+        "fields": [
+          "Components"
+        ]
+      },
+      {
+        "key": "assets/bundled/prefabs/deepsea/deepsea_floatingcity3.prefab",
+        "fields": [
+          "Components"
+        ]
+      },
+      {
+        "key": "assets/rust.ai/agents/npcplayer/humannpc/scientist/gen2/scientist2.prefab",
+        "fields": [
+          "Components"
+        ]
+      },
+      {
+        "key": "assets/bundled/prefabs/deepsea/deepsea_floatingcity1.prefab",
+        "fields": [
+          "Components"
+        ]
+      },
+      {
+        "key": "assets/prefabs/player/player.prefab",
+        "fields": [
+          "Components"
+        ]
+      },
+      {
+        "key": "assets/prefabs/npc/waterwell/waterwell_shopkeeper.prefab",
+        "fields": [
+          "Components"
+        ]
+      },
+      {
+        "key": "assets/prefabs/npc/bandit/shopkeepers/bandit_shopkeeper.prefab",
+        "fields": [
+          "Components"
+        ]
+      },
+      {
+        "key": "assets/rust.ai/agents/bottest/bottest.prefab",
+        "fields": [
+          "Components"
+        ]
+      },
+      {
+        "key": "assets/rust.ai/agents/npcplayer/pet/frankensteinpet.prefab",
+        "fields": [
+          "Components"
+        ]
+      },
+      {
+        "key": "assets/rust.ai/agents/npcplayer/humannpc/banditguard/npc_bandit_guard.prefab",
+        "fields": [
+          "Components"
+        ]
+      },
+      {
+        "key": "assets/prefabs/npc/scarecrow/scarecrow_dungeon.prefab",
+        "fields": [
+          "Components"
+        ]
+      },
+      {
+        "key": "assets/prefabs/npc/gingerbread/gingerbread_dungeon.prefab",
+        "fields": [
+          "Components"
+        ]
+      },
+      {
+        "key": "assets/prefabs/npc/scarecrow/scarecrow.prefab",
+        "fields": [
+          "Components"
+        ]
+      },
+      {
+        "key": "assets/prefabs/npc/gingerbread/gingerbread_meleedungeon.prefab",
+        "fields": [
+          "Components"
+        ]
+      },
+      {
+        "key": "assets/prefabs/npc/scarecrow/scarecrow_dungeonnoroam.prefab",
+        "fields": [
+          "Components"
+        ]
+      },
+      {
+        "key": "assets/prefabs/npc/bandit/missionproviders/missionprovider_generic_a.prefab",
+        "fields": [
+          "Components"
+        ]
+      },
+      {
+        "key": "assets/prefabs/npc/bandit/missionproviders/missionprovider_stables_b.prefab",
+        "fields": [
+          "Components"
+        ]
+      },
+      {
+        "key": "assets/prefabs/npc/bandit/missionproviders/missionprovider_outpost_a.prefab",
+        "fields": [
+          "Components"
+        ]
+      },
+      {
+        "key": "assets/prefabs/npc/bandit/missionproviders/missionprovider_bandit_b.prefab",
+        "fields": [
+          "Components"
+        ]
+      },
+      {
+        "key": "assets/prefabs/npc/ranch/livestockvendor_stables.prefab",
+        "fields": [
+          "Components"
+        ]
+      },
+      {
+        "key": "assets/prefabs/npc/bandit/missionproviders/missionprovider_bandit_a.prefab",
+        "fields": [
+          "Components"
+        ]
+      },
+      {
+        "key": "assets/prefabs/npc/bandit/missionproviders/missionprovider_outpost_b.prefab",
+        "fields": [
+          "Components"
+        ]
+      },
+      {
+        "key": "assets/prefabs/npc/bandit/missionproviders/missionprovider_stables_a.prefab",
+        "fields": [
+          "Components"
+        ]
+      },
+      {
+        "key": "assets/prefabs/npc/tutorial/missionprovider_tutorial.prefab",
+        "fields": [
+          "Components"
+        ]
+      },
+      {
+        "key": "assets/prefabs/npc/bandit/missionproviders/missionprovider_fishing_b.prefab",
+        "fields": [
+          "Components"
+        ]
+      },
+      {
+        "key": "assets/prefabs/npc/bandit/shopkeepers/missionprovider_test.prefab",
+        "fields": [
+          "Components"
+        ]
+      },
+      {
+        "key": "assets/prefabs/npc/bandit/missionproviders/missionprovider_fishing_a.prefab",
+        "fields": [
+          "Components"
+        ]
+      },
+      {
+        "key": "assets/prefabs/npc/bandit/shopkeepers/bandit_conversationalist.prefab",
+        "fields": [
+          "Components"
+        ]
+      },
+      {
+        "key": "assets/rust.ai/agents/npcplayer/humannpc/scientist/gen2/scientist2.shotgun.prefab",
+        "fields": [
+          "Components"
+        ]
+      },
+      {
+        "key": "assets/prefabs/npc/bandit/shopkeepers/bandit_shopkeeper_sitting.prefab",
+        "fields": [
+          "Components"
+        ]
+      },
+      {
+        "key": "assets/bundled/prefabs/static/door.hinged.elevator_door_office.prefab",
+        "fields": [
+          "Components"
+        ]
+      },
+      {
+        "key": "assets/rust.ai/agents/seagull/seagull.corpse.prefab",
+        "fields": [
+          "Components"
+        ]
+      },
+      {
+        "key": "assets/bundled/prefabs/static/door.hinged.elevator_inside_door_office.prefab",
+        "fields": [
+          "Components"
+        ]
+      },
+      {
+        "key": "assets/rust.ai/agents/npcplayer/humannpc/scientist/gen2/scientist2.heavy.prefab",
+        "fields": [
+          "Components"
+        ]
+      },
+      {
+        "key": "assets/prefabs/npc/bandit/shopkeepers/boat_shopkeeper.prefab",
+        "fields": [
+          "Components"
+        ]
+      },
+      {
+        "key": "assets/prefabs/npc/floatingcity/farm_access_guard.prefab",
+        "fields": [
+          "Components"
+        ]
+      },
+      {
+        "key": "assets/prefabs/npc/apartment/apartment_vendor.prefab",
+        "fields": [
+          "Components"
+        ]
+      },
+      {
+        "key": "assets/prefabs/npc/apartment/apartment_security.prefab",
+        "fields": [
+          "Components"
+        ]
+      },
+      {
+        "key": "assets/prefabs/deployable/sculptures/icesculpture/sculpture.ice.deployed.prefab",
+        "fields": [
+          "Components"
+        ]
+      },
+      {
+        "key": "assets/content/props/shipping_containers/harbor_dynamic_container.prefab",
+        "fields": [
+          "Components"
+        ]
+      },
+      {
+        "key": "assets/prefabs/npc/bandit/shopkeepers/stables_shopkeeper.prefab",
+        "fields": [
+          "Components"
+        ]
+      },
+      {
+        "key": "assets/bundled/prefabs/static/door.hinged.elevator_door_dilapidated.prefab",
+        "fields": [
+          "Components"
+        ]
+      }
+    ]
+  },
+  {
+    "at": "2026-12-17T21:59:54.058Z",
+    "dataset": "prefabs",
+    "before": 6889,
+    "after": 7012,
+    "totals": {
+      "added": 128,
+      "removed": 5,
+      "changed": 30
+    },
+    "added": [
+      "assets/prefabs/effects/foliage/pfx_leaves_reddish.prefab",
+      "assets/prefabs/locks/keypad/skins/cobalt_codelock/lock.code.cobalt.item.prefab",
+      "assets/content/effects/candle.prefab",
+      "assets/prefabs/deployable/playerioents/detectors/tincanalarm/effects/tin-can-alarm-trip.prefab",
+      "assets/prefabs/tools/tattoo_gun/effects/deploy.prefab",
+      "assets/prefabs/effects/foliage/pfx_leaves.prefab",
+      "assets/prefabs/effects/foliage/pfx_leaves_yellowish.prefab",
+      "assets/prefabs/effects/weather/pfx_duststorm.prefab",
+      "assets/prefabs/deployable/chair/effects/tattoo-chair-deploy.prefab",
+      "assets/content/effects/mountainfume/mountainfumes.prefab",
+      "assets/prefabs/clothes/vest.metal.cobalt/vest.metal.cobalt.item.prefab",
+      "assets/prefabs/effects/foliage/pfx_leaves_dead.prefab",
+      "assets/prefabs/tools/tattoo_gun/effects/swipe.prefab",
+      "assets/prefabs/tools/tattoo_gun/effects/attack.prefab",
+      "assets/content/effects/mountainfume/mountainfog.prefab",
+      "assets/prefabs/deployable/tattoochair/tattoochair.item.prefab",
+      "assets/prefabs/locks/keypad/skins/cobalt_codelock/lock.code.cobalt.worldmodel.prefab",
+      "assets/content/nature/ores/highyield_fx.prefab",
+      "assets/prefabs/npc/m2bradley/effects/tread_smoke.prefab",
+      "assets/prefabs/npc/sam_site_turret/effects/sam_damage.prefab",
+      "assets/content/props/fog machine/effects/cascade_smoke.prefab",
+      "assets/content/vehicles/boats/effects/splashloop.prefab",
+      "assets/content/effects/materials/fog/height_fog.prefab",
+      "assets/content/effects/materials/fog/fog_wall.prefab",
+      "assets/content/props/fog machine/effects/emission.prefab",
+      "assets/prefabs/npc/m2bradley/effects/tread_dirt.prefab",
+      "assets/content/effects/rotorwashparticles_large.prefab",
+      "assets/prefabs/npc/ch47/effects/watergroundeffect.prefab",
+      "assets/prefabs/clothes/vest.metal.cobalt/vest.metal.cobalt_worldmodel.prefab",
+      "assets/prefabs/npc/ch47/effects/crashfire.prefab",
+      "assets/content/nature/dunes/pfx sand.prefab",
+      "assets/prefabs/building/wall.window.embrasure/shutter.metal.embrasure.b.workshop.prefab",
+      "assets/content/effects/fireworks/pfx fireworks boomer white v2.prefab",
+      "assets/content/effects/fireworks/pfx fireworks boomer blue v2.prefab",
+      "assets/content/effects/cars/pfx_car_damage_light.prefab",
+      "assets/content/effects/liquid/pfx_sprinkler.prefab",
+      "assets/content/effects/muzzleflashes/rifle/muzzle_flash_rifle_big.prefab",
+      "assets/prefabs/clothes/halloween.scarecrow/effects/pfx_scarecrow_critdeath_spine3.prefab",
+      "assets/content/effects/fireworks/pfx fireworks volcano red.prefab",
+      "assets/bundled/prefabs/modding/fx/smoke_volcano.prefab",
+      "assets/prefabs/npc/travelling vendor/effects/vendor truck exhaust.prefab",
+      "assets/content/effects/cars/pfx_car_damage_severe.prefab",
+      "assets/prefabs/npc/patrol helicopter/effects/pfx_flares_patrolhelicopter.prefab",
+      "assets/prefabs/building/door.double.hinged/skins/premium_founders_door_double/door.double.hinged.metal.founders.item.prefab",
+      "assets/content/vehicles/trains/workcart/effects/pfx_workcart_friction_sparks.prefab",
+      "assets/prefabs/building/door.hinged/skins/premium_founders_door/door.hinged.metal.founders.item.prefab",
+      "assets/prefabs/deployable/sculptures/icesculpture/effects/sculpture fumes.prefab",
+      "assets/content/vehicles/horse/effects/dusttrail.prefab",
+      "assets/content/effects/fireworks/pfx fireworks boomer golden xl v2.prefab",
+      "assets/content/effects/cars/pfx_car_exhaust.prefab",
+      "assets/prefabs/tools/tattoo_gun/tattoo_gun.viewmodel.prefab",
+      "assets/content/effects/cars/pfx_wheel_spin_asphalt.prefab",
+      "assets/content/vehicles/bikes/motorbike/effects/damageeffects motorbike.prefab",
+      "assets/content/effects/crossbreed/pfx crossbreed yellow.prefab",
+      "assets/content/effects/muzzleflashes/other/muzzle_flash_minigun.prefab",
+      "assets/content/props/light_fixtures/v2/radtown work prefabs/giant excavator dig fx.prefab",
+      "assets/prefabs/deployable/drone/effects/pfx battery fire.prefab",
+      "assets/content/effects/weather/pfx_rainbow.prefab",
+      "assets/content/effects/muzzleflashes/shotgun/muzzle_flash_shotgun_powerful.prefab",
+      "assets/scripts/entity/misc/f15/effects/pfx_flares_f15.prefab",
+      "assets/content/effects/fireworks/pfx fireworks roman candle.prefab",
+      "assets/prefabs/tools/smoke grenade/effects/smokegrenadev2.prefab",
+      "assets/content/effects/fumes/pfx_chimney_dark.prefab",
+      "assets/content/effects/explosions/explosion large.prefab",
+      "assets/content/effects/weather/sandstorm/pfx_sandstorm2.prefab",
+      "assets/content/effects/cars/pfx_wheel_spin_snow.prefab",
+      "assets/prefabs/weapons/cake/cake_13.viewmodel.prefab",
+      "assets/content/effects/explosions/tests/fire/pfx_campfire.prefab",
+      "assets/content/vehicles/mlrs/effects/pfx_mlrs_broken_down.prefab",
+      "assets/content/effects/muzzleflashes/rifle/muzzle_flash_rifle_silenced.prefab",
+      "assets/content/effects/fumes/pfx_steam_blast.prefab",
+      "assets/prefabs/clothes/suit.hazmat/diver/effects/breathingbubbles_headbone.prefab",
+      "assets/content/effects/fireworks/pfx fireworks boomer green v2.prefab",
+      "assets/bundled/prefabs/modding/fx/smoke_volcano_taller.prefab",
+      "assets/content/effects/cars/pfx_wheel_spin_dirt.prefab",
+      "assets/content/effects/explosions/nukedistant/nukedistant.prefab",
+      "assets/content/effects/weather/dust/vfx_dust_cinematic_volume.prefab",
+      "assets/prefabs/ammo/rocket/effects/pfx_rockettrail.prefab",
+      "assets/content/effects/explosions/explosion grenade.prefab",
+      "assets/content/effects/fire/fire arrow flame.prefab",
+      "assets/prefabs/deployable/sculptures/icesculpture/sculpture.ice.pedestal.prefab",
+      "assets/prefabs/npc/m2bradley/effects/exhaustv2.prefab",
+      "assets/content/vehicles/mlrs/effects/pfx_airburst.prefab",
+      "assets/prefabs/building/wall.window.embrasure/shutter.metal.embrasure.a.workshop.prefab",
+      "assets/prefabs/clothes/vest.metal.cobalt/vest.metal.cobalt.prefab",
+      "assets/content/effects/fireworks/pfx fireworks boomer red v2.prefab",
+      "assets/content/effects/fireworks/pfx fireworks boomer orange v2.prefab",
+      "assets/content/effects/cars/pfx_wheel_spin_sand.prefab",
+      "assets/content/effects/cars/pfx_wheel_trail_water.prefab",
+      "assets/content/effects/cars/pfx_wheel_trail_snow.prefab",
+      "assets/content/effects/fire/pfx_ground_flame_v2.prefab",
+      "assets/content/effects/muzzleflashes/smg/muzzle_flash_smg.prefab",
+      "assets/prefabs/clothes/vest.metal.cobalt/vest.metal.cobalt.female.prefab",
+      "assets/prefabs/misc/xmas/ice throne/effects/pfx_icethrone.prefab",
+      "assets/content/effects/explosions/explosion wall medium.prefab",
+      "assets/content/effects/muzzleflashes/rifle/muzzle_flash_rifle.prefab",
+      "assets/content/effects/cars/pfx_car_damage_medium.prefab",
+      "assets/prefabs/weapons/chocolate_cake/birthday_cake_13.worldmodel.prefab",
+      "assets/content/vehicles/boats/tugboat/effects/tugboat_damage_fx.prefab",
+      "assets/content/vehicles/mlrs/effects/pfx_mlrs_rocket_thrust.prefab"
+    ],
+    "removed": [
+      "assets/prefabs/deployable/tier 1 workbench/effects/experiment-start.prefab",
+      "assets/rust.ai/agents/npcplayer/humannpc/scientist/gen2/scientist2.clientbullet.prefab",
+      "assets/prefabs/weapons/chocolate_cake/birthday_cake_12.worldmodel.prefab",
+      "assets/prefabs/weapons/cake/cake_12.viewmodel.prefab",
+      "assets/rust.ai/agents/npcplayer/humannpc/scientist/gen2/npclevelscript/npclevelscriptgrenade.prefab"
+    ],
+    "changed": [
+      {
+        "key": "assets/content/effects/explosions/underwater/explosion_underwater_large.prefab",
+        "fields": [
+          "Components"
+        ]
+      },
+      {
+        "key": "assets/prefabs/weapons/rocketlauncher/skins/cny_dragonlauncher/effects/attack.prefab",
+        "fields": [
+          "Components"
+        ]
+      },
+      {
+        "key": "assets/content/vehicles/scrap heli carrier/effects/scrap-transport-heli-explosion.prefab",
+        "fields": [
+          "Components"
+        ]
+      },
+      {
+        "key": "assets/prefabs/weapons/rocketlauncher/skins/cny_dragonlauncher/effects/rocket_explosion_incendiary.prefab",
+        "fields": [
+          "Components"
+        ]
+      },
+      {
+        "key": "assets/content/vehicles/minicopter/effects/mincopter_explosion.prefab",
+        "fields": [
+          "Components"
+        ]
+      },
+      {
+        "key": "assets/bundled/prefabs/fx/survey_explosion.prefab",
+        "fields": [
+          "Components"
+        ]
+      },
+      {
+        "key": "assets/prefabs/npc/m2bradley/effects/maincannonshell_explosion.prefab",
+        "fields": [
+          "Components"
+        ]
+      },
+      {
+        "key": "assets/prefabs/weapons/rocketlauncher/effects/attack.prefab",
+        "fields": [
+          "Components"
+        ]
+      },
+      {
+        "key": "assets/prefabs/weapons/rocketlauncher/effects/rocket_explosion_incendiary.prefab",
+        "fields": [
+          "Components"
+        ]
+      },
+      {
+        "key": "assets/content/vehicles/attackhelicopter/effects/attack-helicopter-explosion.prefab",
+        "fields": [
+          "Components"
+        ]
+      },
+      {
+        "key": "assets/prefabs/weapons/rocketlauncher/skins/rpg7/effects/attack.prefab",
+        "fields": [
+          "Components"
+        ]
+      },
+      {
+        "key": "assets/prefabs/weapons/rocketlauncher/skins/cny_dragonlauncher/effects/rocket_explosion.prefab",
+        "fields": [
+          "Components"
+        ]
+      },
+      {
+        "key": "assets/bundled/prefabs/fx/weapons/landmine/landmine_explosion.prefab",
+        "fields": [
+          "Components"
+        ]
+      },
+      {
+        "key": "assets/prefabs/weapons/homingmissilelauncher/effects/attack.prefab",
+        "fields": [
+          "Components"
+        ]
+      },
+      {
+        "key": "assets/prefabs/deployable/sculptures/icesculpture/sculpture.ice.item.prefab",
+        "fields": [
+          "Components"
+        ]
+      },
+      {
+        "key": "assets/prefabs/npc/sam_site_turret/effects/rocket_sam_explosion.prefab",
+        "fields": [
+          "Components"
+        ]
+      },
+      {
+        "key": "assets/content/vehicles/siegeweapons/ballista/effects/ballista_fire.prefab",
+        "fields": [
+          "Components"
+        ]
+      },
+      {
+        "key": "assets/prefabs/npc/m2bradley/effects/maincannonattack.prefab",
+        "fields": [
+          "Components"
+        ]
+      },
+      {
+        "key": "assets/prefabs/npc/patrol helicopter/effects/rocket_explosion.prefab",
+        "fields": [
+          "Components"
+        ]
+      },
+      {
+        "key": "assets/prefabs/weapons/homingmissilelauncher/effects/pfx_manpad_explosion.prefab",
+        "fields": [
+          "Components"
+        ]
+      },
+      {
+        "key": "assets/prefabs/cctvrenderer/cctvremotecamera.prefab",
+        "fields": [
+          "Components"
+        ]
+      },
+      {
+        "key": "assets/content/effects/explosions/underwater/explosion_underwater_medium.prefab",
+        "fields": [
+          "Components"
+        ]
+      },
+      {
+        "key": "assets/prefabs/weapons/rocketlauncher/effects/rocket_explosion_hv.prefab",
+        "fields": [
+          "Components"
+        ]
+      },
+      {
+        "key": "assets/content/vehicles/mlrs/effects/pfx_mlrs_rocket_explosion_air.prefab",
+        "fields": [
+          "Components"
+        ]
+      },
+      {
+        "key": "assets/prefabs/weapons/rocketlauncher/skins/cny_dragonlauncher/effects/attack_cny.prefab",
+        "fields": [
+          "Components"
+        ]
+      },
+      {
+        "key": "assets/prefabs/weapons/rocketlauncher/effects/attack_cny.prefab",
+        "fields": [
+          "Components"
+        ]
+      },
+      {
+        "key": "assets/prefabs/weapons/rocketlauncher/effects/rocket_explosion.prefab",
+        "fields": [
+          "Components"
+        ]
+      },
+      {
+        "key": "assets/content/effects/explosions/underwater/explosion_underwater_small.prefab",
+        "fields": [
+          "Components"
+        ]
+      },
+      {
+        "key": "assets/content/vehicles/mlrs/ui.dialog.mlrs.prefab",
+        "fields": [
+          "Components"
+        ]
+      },
+      {
+        "key": "assets/bundled/prefabs/world/ai.prefab",
+        "fields": [
+          "Components"
+        ]
+      }
+    ]
+  },
+  {
+    "at": "2026-12-17T21:59:54.058Z",
+    "dataset": "convars",
+    "before": 1273,
+    "after": 1229,
+    "totals": {
+      "added": 14,
+      "removed": 58,
+      "changed": 4
+    },
+    "added": [
+      "stash.decayhours",
+      "camerarenderer.version",
+      "camerarenderer.treeradius",
+      "camerarenderer.entityretentionrenders",
+      "camerarenderer.allentitiesinterval",
+      "camerarenderer.maxentitylookups",
+      "camerarenderer.maxprobes",
+      "camerarenderer.proberadius",
+      "server.verified",
+      "server.verifiedcheckendpoint",
+      "server.verifiedrecheckminseconds",
+      "server.verifiedrecheckinterval",
+      "server.verifiedrecheckmaxbatchsize",
+      "tattoo.fadeperrad"
+    ],
+    "removed": [
+      "drone.samproximityfuseradius",
+      "dungeonnavmesh.use_baked_terrain_mesh",
+      "dynamicnavmesh.use_baked_terrain_mesh",
+      "monumentnavmesh.use_baked_terrain_mesh",
+      "camerarenderer.entitymaxdistance",
+      "ai.sensetime",
+      "ai.critters_startle_distance",
+      "ai.npc_valid_aim_cone",
+      "ai.npc_valid_mounted_aim_cone",
+      "ai.npc_cover_compromised_cooldown",
+      "ai.npc_cover_use_path_distance",
+      "ai.npc_cover_path_vs_straight_dist_max_diff",
+      "ai.npc_speed_walk",
+      "ai.npc_speed_run",
+      "ai.npc_speed_sprint",
+      "ai.npc_speed_crouch_walk",
+      "ai.npc_speed_crouch_run",
+      "ai.npc_alertness_drain_rate",
+      "ai.npc_alertness_zero_detection_mod",
+      "ai.npc_junkpile_dist_aggro_gate",
+      "ai.npc_max_junkpile_count",
+      "ai.npc_families_no_hurt",
+      "ai.npc_ignore_chairs",
+      "ai.npc_sensory_system_tick_rate_multiplier",
+      "ai.npc_cover_info_tick_rate_multiplier",
+      "ai.npc_reasoning_system_tick_rate_multiplier",
+      "ai.npc_gun_noise_silencer_modifier",
+      "ai.nav_carve_use_building_optimization",
+      "ai.nav_carve_min_building_blocks_to_apply_optimization",
+      "ai.nav_carve_min_base_size",
+      "ai.nav_carve_size_multiplier",
+      "ai.nav_carve_height",
+      "ai.npc_only_hurt_active_target_in_safezone",
+      "ai.npc_use_new_aim_system",
+      "ai.npc_max_roam_multiplier",
+      "ai.npc_alertness_to_aim_modifier",
+      "ai.npc_deliberate_miss_to_hit_alignment_time",
+      "ai.npc_deliberate_miss_offset_multiplier",
+      "ai.npc_deliberate_hit_randomizer",
+      "ai.npc_htn_player_base_damage_modifier",
+      "ai.npc_htn_player_frustration_threshold",
+      "antihack.limbreachgrace",
+      "debug.disablelootnavobstaclesindeepsea",
+      "server.premium",
+      "server.premiumverifyendpoint",
+      "server.premiumrecheckminseconds",
+      "server.premiumrecheckinterval",
+      "server.premiumrecheckmaxbatchsize",
+      "coverpointvolume.cover_point_sample_step_size",
+      "coverpointvolume.cover_point_sample_step_height",
+      "aimanager.setdestination_navmesh_failsafe",
+      "aimanager.ai_to_player_distance_wakeup_range",
+      "aimanager.nav_obstacles_carve_state",
+      "aimanager.ai_dormant_max_wakeup_per_tick",
+      "aimanager.ai_htn_player_tick_budget",
+      "aimanager.ai_htn_player_junkpile_tick_budget",
+      "aimanager.ai_htn_animal_tick_budget",
+      "aimanager.ai_htn_use_agency_tick"
+    ],
+    "changed": [
+      {
+        "key": "camerarenderer.rayjitter",
+        "fields": [
+          "Help"
+        ]
+      },
+      {
+        "key": "camerarenderer.playermaxdistance",
+        "fields": [
+          "Help"
+        ]
+      },
+      {
+        "key": "room.occlusion_linger",
+        "fields": [
+          "DefaultValue"
+        ],
+        "values": {
+          "DefaultValue": [
+            5,
+            300
+          ]
+        }
+      },
+      {
+        "key": "room.draw_networkgroups_live",
+        "fields": [
+          "Help"
+        ]
+      }
+    ]
+  },
+  {
+    "at": "2026-12-17T21:59:54.058Z",
+    "dataset": "commands",
+    "before": 782,
+    "after": 788,
+    "totals": {
+      "added": 8,
+      "removed": 2,
+      "changed": 2
+    },
+    "added": [
+      "navstress.face",
+      "room.draw_doorways",
+      "room.printdoorways",
+      "tattoo.addfade",
+      "tattoo.edit",
+      "tattoo.randombots",
+      "tattoo.setbase",
+      "tree.spawn_with_additions"
+    ],
+    "removed": [
+      "room.draw_portals",
+      "room.printportals"
+    ],
+    "changed": [
+      {
+        "key": "navstress.spawn",
+        "fields": [
+          "Help"
+        ]
+      },
+      {
+        "key": "room.occlusionstats",
+        "fields": [
+          "Help"
+        ]
+      }
+    ]
+  },
+  {
     "at": "2026-11-26T08:10:24.018Z",
     "dataset": "items",
     "before": 1317,
