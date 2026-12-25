@@ -133,10 +133,12 @@ const LOOT_NAMES = [
   [/^crate_food|food_cache/, "Food Crate"], [/foodbox/, "Ration Box"], [/^crate_ammunition/, "Ammunition Crate"], [/^crate_fuel/, "Fuel Crate"], [/crate_tools/, "Tool Box"], [/crate_basic/, "Basic Crate"],
   [/crate_underwater_basic/, "Sunken Crate"], [/crate_underwater_advanced/, "Sunken Chest"], [/^crate_mine/, "Mine Crate"], [/^minecart/, "Minecart"], [/tech_parts/, "Tech Parts Crate"], [/vehicle_parts/, "Vehicle Parts Crate"],
   [/^oil_barrel/, "Oil Barrel"], [/^diesel_barrel/, "Diesel Barrel"], [/barrel/, "Loot Barrel"], [/^roadsign/, "Road Sign"], [/trash/, "Trash Pile"], [/^satellite_crate/, "Satellite Crate"], [/^stocking_large/, "Large Stocking"], [/^stocking_small/, "Small Stocking"],
+  [/^crate_shore/, "Shore Crate"], [/^crate_cannons/, "Cannon Crate"], [/^apple\.tree/, "Apple Tree"], [/^coconut\.tree/, "Coconut Tree"], [/^beehive/, "Wild Beehive"], [/^presentdrop/, "Santa's Present Drop"], [/^giftbox/, "Gift Box"],
+  [/^xmastunnellootbox/, "Christmas Tunnel Loot Box"], [/^missionlootbox/, "Mission Loot Box"], [/^missionstash/, "Mission Stash"], [/^dynamicmissionstash/, "Mission Stash (Dynamic)"], [/^tacklebox/, "Tackle Box"], [/^logstash/, "Log Stash"], [/^deepseatreasure/, "Deep Sea Treasure Box"],
 ];
 const lootName = (r) => LOOT_NAMES.find(([pattern]) => pattern.test(r.name))?.[1] ?? r.name;
-/** Containers for map makers, deathmatch, the tutorial or tests: not met on an ordinary server. */
-const special = (r) => /\/modding\/|\/dmloot\/|tutorial|test\.prefab/.test(r.path);
+/** Containers for map makers, deathmatch, the tutorial or tests, and empty ones: nothing to find there on an ordinary server. */
+const special = (r) => !r.drops.length || /\/modding\/|\/dmloot\/|tutorial|test\.prefab/.test(r.path);
 const compact = (value) => value.replace(/[-._' ]/g, "");
 
 const VIEWS = {
@@ -185,7 +187,7 @@ const VIEWS = {
     filters: [select("show", "Show", [
       ["", "Regular containers", (r) => !special(r)],
       ["all", "All containers", () => true],
-      ["special", "Modding, tutorial and test", special],
+      ["special", "Modding, tutorial, test and empty", special],
       ["crate", "Crates", (r) => !special(r) && /crate/.test(r.name)],
       ["barrel", "Barrels", (r) => !special(r) && /barrel/.test(r.name)],
       ["food", "Food", (r) => !special(r) && /food|tree|beehive/.test(r.name)],
@@ -524,7 +526,7 @@ function lootDetail(record) {
       ["Prefab ID", text(record.id), record.id],
       ["Possible drops", num(record.drops.length)],
       ["Scrap", record.scrap ? num(record.scrap) : "None"],
-      record.refresh && ["Refills every", text(`${duration(record.refresh[0])} to ${duration(record.refresh[1])}`)],
+      record.refresh && ["Refills every", text(`${duration(record.refresh[0])} to ${duration(record.refresh[1])}`.replace(/ 0s/g, ""))],
       entity && ["Entity", `<a href="${link("entities", entity)}">Open</a>`],
     ],
     sections: [
@@ -684,7 +686,7 @@ function consoleDetail(record, tab) {
   });
 }
 
-const message = (title, body, action = "") => `<div class="message"><h2>${esc(title)}</h2><p>${esc(body)}</p>${action}</div>`;
+const message = (title, body, action = "", level = 2) => `<div class="message"><h${level}${level === 1 ? ' tabindex="-1"' : ""}>${esc(title)}</h${level}><p>${esc(body)}</p>${action}</div>`;
 
 async function renderRecord() {
   const { tab, key } = state;
@@ -703,7 +705,8 @@ async function renderRecord() {
   const similar = !record && records.find((r) => String(keyOf(tab, r)).toLowerCase() === key.toLowerCase());
   if (similar) { location.replace(link(tab, keyOf(tab, similar))); return; }
   if (!record) {
-    show(crumbs(tab, "Not found") + message("Record not found", `"${key}" is not in the current ${label.toLowerCase()} data. It may have been removed from the game.`, `<a class="action" href="#${tab}">Browse ${esc(label.toLowerCase())}</a>`));
+    show(crumbs(tab, "Not found") + message("Record not found", `"${key}" is not in the current ${label.toLowerCase()} data. It may have been removed from the game.`, `<a class="action" href="#${tab}">Browse ${esc(label.toLowerCase())}</a>`, 1));
+    $("#app h1").focus({ preventScroll: true });
     document.title = `Not found · ${label} · ${SITE}`;
     $("#announce").textContent = "Record not found";
     return;
@@ -732,7 +735,7 @@ const CARDS = {
   blueprints: (r) => ({ code: r.Item.ShortName, line: r.Ingredients.map((g) => `${num(g.Amount)} ${g.Item.DisplayName}`).join(", "), pills: [[shortTime(r)]] }),
   entities: (r) => ({ code: r.ID, path: folderOf(r.Path), pills: describePrefab(r) }),
   loot: (r) => ({
-    code: folderOf(r.path), strip: r.drops.slice(0, 7).map((d) => d.item),
+    code: r.name, path: folderOf(r.path), strip: r.drops.slice(0, 7).map((d) => d.item),
     pills: [[r.drops.length === 1 ? "1 drop" : `${num(r.drops.length)} drops`], ...(r.scrap ? [[`${num(r.scrap)} scrap`]] : [])],
   }),
   prefabs: (r) => ({ code: r.ID, path: folderOf(r.Path), pills: describePrefab(r) }),
@@ -1131,7 +1134,7 @@ async function renderSyncLog() {
     }).join("")}${more > 0 ? `<span class="more">+${num(more)} more</span>` : ""}</div></div>`;
   };
   $("#app").innerHTML = `<div class="page">
-    <div class="page-head"><h1>Sync log</h1><p>What each game update added, removed or modified in the data, newest first. Changed records list the fields that moved. Until 18 December 2026 the data came from another source with fewer prefabs and console entries, so counts are higher after that date.</p></div>
+    <div class="page-head"><h1>Sync log</h1><p>What each game update added, removed or modified in the data, newest first. Changed records list the fields that moved. Until 18 December 2026 the data came from another source with fewer prefabs and console entries, so counts are higher after that date. What that update added is not listed here, but it is under <a href="#changes">Released</a>.</p></div>
     ${updateTabs()}
     ${syncGroups(log).map(([at, entries], index) => `
       <details class="change" ${index === 0 ? "open" : ""}>

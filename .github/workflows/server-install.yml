@@ -80,10 +80,19 @@ jobs:
       - name: Nothing temporary stays behind
         run: |
           ls -la /tmp /opt/rust-reference; sudo ls -la /var/www/localhost /var/www/localhost/game
+          ! sudo find /tmp -maxdepth 1 -type s -newer /opt/rust-reference/options | grep . # sockets of build helpers
           test -z "$(sudo find /tmp -mindepth 1 -maxdepth 1 -user rust-reference)"
           test ! -e /tmp/node-compile-cache
           test -z "$(find /opt/rust-reference -maxdepth 1 \( -name 'build.*' -o -name '*.new' \))"
           ! pgrep -u rust-reference -a
+          # A picture sent for an item that has none is published by the next run.
+          name=vehicle.chassis # an internal item that never gets one
+          curl -fsS http://localhost:8080/data/images.json | jq -e --arg name "$name" '(.missing | index($name)) != null and .local[$name] == null'
+          test "$(stat -c %U /opt/rust-reference/pictures)" = "$USER"
+          cp assets/pictures/tattoochair.webp "/opt/rust-reference/pictures/$name.webp"
+          touch -d '1 minute ago' "/opt/rust-reference/pictures/$name.webp"
+          sudo systemctl start rust-reference || { journalctl -u rust-reference -n 60 --no-pager; exit 1; }
+          curl -fsS http://localhost:8080/data/images.json | jq -e --arg name "$name" '.local[$name]'
           # Leftovers of a run that was cut off are cleared by the next one, and a damaged file does not stop it.
           cd /var/www/localhost
           sudo -u rust-reference mkdir -p work data.old game/next game/listing

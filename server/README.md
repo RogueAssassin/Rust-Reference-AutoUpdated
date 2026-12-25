@@ -79,6 +79,14 @@ echo 'USER ALL=(root) NOPASSWD: /opt/rust-reference/bin/upgrade "", /usr/bin/sys
 sudo chmod 440 /etc/sudoers.d/rust-reference && sudo visudo -c
 ```
 
+**Pictures of brand-new items** can take weeks to reach the picture hosts, but the game has them on the day. Steam gives the game only to accounts that own it, so a PC with Rust installed can send what the site lacks, by hand or as a daily task:
+
+```bash
+node scripts/client-pictures.mjs RUST_FOLDER --site https://DOMAIN --send SSH_HOST
+```
+
+They land in `/opt/rust-reference/pictures`, which belongs to the user who ran the install, and are used until a host has the item.
+
 **Go back to the previous build** (until the next update):
 
 ```bash

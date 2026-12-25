@@ -34,7 +34,8 @@ git -C "$TEMP/downloader" checkout -q FETCH_HEAD
 rm -f "$TEMP/downloader/global.json" # asks for an older SDK
 mkdir "$TEMP/reader"
 cp "$SOURCE"/*.cs "$SOURCE"/*.csproj "$SOURCE/packages.lock.json" "$TEMP/reader/"
-publish() { "$DOTNET_ROOT/dotnet" publish "$1" -c Release -o "$2" -p:UseAppHost=false -p:DebugType=none -v quiet "${@:3}"; }
+# No shared compiler and no reused build processes: they would stay behind for minutes, with files in /tmp.
+publish() { "$DOTNET_ROOT/dotnet" publish "$1" -c Release -o "$2" -p:UseAppHost=false -p:DebugType=none -p:UseSharedCompilation=false -nodeReuse:false -v quiet "${@:3}"; }
 publish "$TEMP/downloader/DepotDownloader/DepotDownloader.csproj" "$OUT/downloader"
 publish "$TEMP/reader/RustGameData.csproj" "$OUT/reader" -p:RestoreLockedMode=true
 

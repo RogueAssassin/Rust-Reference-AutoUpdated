@@ -14,10 +14,10 @@ test("a bad picture waits its turn instead of blocking the others", async (t) =>
   globalThis.fetch = async (url) => (url.endsWith("gone") ? new Response("", { status: 404 }) : new Response("not a picture"));
   const wanted = new Map([["gone", "https://x.test/gone"], ["broken", "https://x.test/broken"], ["tattoochair", "assets/pictures/tattoochair.webp"]]);
   const run = (limit = Infinity) => syncPictures({ dir, wanted, index, limit, root });
-  assert.equal((await run(1)).added, 0); // the missing one takes the only slot once
-  const second = await run();
-  assert.equal(second.added, 1);
-  assert.equal(second.waiting, 1);
+  assert.equal((await run(1)).added, 1); // the local file goes first
+  await run(1); // the missing one takes the only slot once
+  assert.ok(index.gone.retry && !index.broken);
+  assert.equal((await run()).waiting, 1);
   await run(); await run();
   assert.equal((await run()).waiting, 0); // given up on for now, so nothing keeps triggering runs
   assert.ok(index.tattoochair.hash && index.broken.retry && index.gone.retry);

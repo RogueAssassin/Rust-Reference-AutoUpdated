@@ -14,6 +14,7 @@ TimeoutStartSec=2h
 # The site's folder is the only place this service can write to.
 Environment=SITE_DIR=__DIR__
 Environment=GAME_TOOLS=/opt/rust-reference/gamedata
+Environment=PICTURES_INBOX=/opt/rust-reference/pictures
 # Node.js gives up on an address after 250 ms, which is too short for hosts on another continent.
 Environment=NODE_OPTIONS=--network-family-autoselection-attempt-timeout=3000
 ReadWritePaths=__DIR__

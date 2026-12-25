@@ -12,8 +12,8 @@ const SMALL = { size: 128, webp: { quality: 85, alphaQuality: 100, effort: 5 } }
 const RECHECK = 7 * 86_400_000; // look for changed artwork weekly
 const TRIES = 4; // then a picture waits, so one bad file cannot hold up the rest or fail every run
 const WAIT = 6 * 3_600_000;
-const MAX_BYTES = 8 * 1024 * 1024;
-const SAFE_NAME = /^[a-z0-9_-][a-z0-9._ -]*$/i; // short names become file names; a few contain spaces
+export const MAX_BYTES = 8 * 1024 * 1024;
+export const SAFE_NAME = /^[a-z0-9_-][a-z0-9._ -]*$/i; // short names become file names; a few contain spaces
 
 export const fileNames = (shortName, hash) => [`${shortName}.${hash}.webp`, `${shortName}.${hash}-s.webp`];
 
@@ -36,6 +36,8 @@ export async function syncPictures({ dir, wanted, index, limit, root }) {
     else if (now - Date.parse(known.checked) > RECHECK) stale.push(name);
   }
   stale.sort((a, b) => index[a].checked.localeCompare(index[b].checked));
+  // Files that are already here cost nothing, so they do not wait behind downloads.
+  missing.sort((a, b) => /^https?:/.test(wanted.get(a)) - /^https?:/.test(wanted.get(b)));
   const queue = [...missing, ...stale].slice(0, limit);
   const result = { added: 0, failed: 0, waiting: Math.max(0, missing.length - limit) };
 
