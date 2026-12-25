@@ -127,6 +127,7 @@ chmod 755 "$HOME_DIR/pictures"
 printf '%s\n' "$DOMAIN" "$LISTEN" "$DIR" > "$HOME_DIR/options"
 install -m 755 "$SOURCE/server/upgrade.sh" "$HOME_DIR/bin/upgrade.new"
 mv "$HOME_DIR/bin/upgrade.new" "$HOME_DIR/bin/upgrade"
+install -m 755 "$SOURCE/server/steam-login.sh" "$HOME_DIR/bin/steam-login"
 
 if [ ! -e "$SETTINGS" ]; then
   printf '# Address of the site, used for picture links in the JSON API.\nSITE_URL=https://%s/\n' "$DOMAIN" > "$SETTINGS"

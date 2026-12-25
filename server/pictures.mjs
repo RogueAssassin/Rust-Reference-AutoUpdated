@@ -3,6 +3,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 
 const USER_AGENT = "Rust-Reference-AutoUpdated/2.0 (+https://github.com/RogueAssassin/Rust-Reference-AutoUpdated)";
@@ -19,7 +20,7 @@ export const fileNames = (shortName, hash) => [`${shortName}.${hash}.webp`, `${s
 
 /**
  * wanted: Map of short name -> source URL. index: { [short name]: { hash, url, etag, checked } }, updated in place.
- * A URL without a host is a file below `root`. Failures are remembered in the index as { url, tries, retry }.
+ * A file: URL is a file on this server, and a URL without a host is one below `root`. Failures are remembered in the index as { url, tries, retry }.
  * Handles at most `limit` pictures per call. Returns { added, failed, waiting }: `waiting` counts the ones to
  * fetch on the next run, because of the limit or a temporary failure.
  */
@@ -43,7 +44,7 @@ export async function syncPictures({ dir, wanted, index, limit, root }) {
 
   const one = async (name) => {
     const url = wanted.get(name), known = index[name];
-    if (!/^https?:/.test(url)) return store(name, url, readFileSync(join(root, decodeURIComponent(url))), null);
+    if (!/^https?:/.test(url)) return store(name, url, readFileSync(url.startsWith("file:") ? fileURLToPath(new URL(url)) : join(root, decodeURIComponent(url))), null);
     const headers = { "User-Agent": USER_AGENT };
     if (known?.etag && known.url === url && known.recipe === RECIPE && present(name)) headers["If-None-Match"] = known.etag;
     const response = await fetch(url, { headers, signal: AbortSignal.timeout(30_000) });

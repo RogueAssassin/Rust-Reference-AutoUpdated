@@ -5,6 +5,7 @@
 // SITE_DIR/   data/       the server's own copy of the datasets and history
 //             pictures/   converted item pictures, shared by all releases
 //             game/       parts of the Rust server files, and what was read from each Steam branch
+//             steam/      the sign-in of steam-login.sh, if there is one
 //             releases/N  finished copies of the site
 //             public      link to the live release (the web server's root)
 import { execFileSync } from "node:child_process";
@@ -14,6 +15,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { imageUrl } from "../assets/shared.mjs";
 import { dropOldBranches, pendingBranches, readBranch, tidyGameFolder } from "../scripts/gamefiles.mjs";
+import { downloadPictures, gamePictures, pendingPictures, steamAccount } from "../scripts/gamepictures.mjs";
 import { fetchVersions } from "../scripts/versions.mjs";
 import { fileNames, MAX_BYTES, SAFE_NAME, syncPictures } from "./pictures.mjs";
 
@@ -26,7 +28,7 @@ const INBOX = process.env.PICTURES_INBOX && resolve(process.env.PICTURES_INBOX);
 const HOUR = 3_600_000;
 const KEEP_RELEASES = 3;
 
-const DATA = join(STATE, "data"), WORK = join(STATE, "work"), RELEASES = join(STATE, "releases"), PICTURES = join(STATE, "pictures"), GAME = join(STATE, "game");
+const DATA = join(STATE, "data"), WORK = join(STATE, "work"), RELEASES = join(STATE, "releases"), PICTURES = join(STATE, "pictures"), GAME = join(STATE, "game"), STEAM = join(STATE, "steam");
 /** A damaged file counts as missing, so it can never stop all later updates. */
 const readJson = (path, fallback) => {
   if (!existsSync(path)) return fallback;
@@ -116,6 +118,12 @@ const branches = versions.rust ?? [];
 const pending = TOOLS ? pendingBranches(GAME, TOOLS, branches) : [];
 // Publish an install or upgrade straight away; the download of the game files waits for the next run.
 const quick = !existsSync(join(STATE, "public")) || (state.code !== code && !process.env.FORCE);
+// The game's own pictures, for a server that is signed in to Steam.
+const account = TOOLS ? steamAccount(STEAM) : null;
+let clientBuild = null;
+if (account && !quick) {
+  try { clientBuild = await pendingPictures(GAME); } catch (error) { console.warn(`The game's build could not be checked (${error.message}).`); }
+}
 const readBuild = readJson(join(GAME, "snapshots/public/build.json"), {}).build;
 // Read but not in the data yet, or time to look again for pictures: those can appear later than the item.
 const due = Boolean(readBuild) && (readBuild !== readJson(join(DATA, "metadata.json"), {}).rust_build || !(now - Date.parse(state.synced ?? 0) < 6 * HOUR));
@@ -127,6 +135,7 @@ const reasons = [
   !quick && pending.length && `game files to read: ${pending.map((b) => b.id).join(", ")}`,
   due && "data check due",
   received !== state.received && Object.keys(inbox).length && "pictures received",
+  clientBuild && `pictures of game build ${clientBuild}`,
   state.waiting && `${state.waiting} pictures to fetch`,
 ].filter(Boolean);
 if (!reasons.length) {
@@ -172,6 +181,14 @@ if (!quick && pending.length) {
   }
 }
 if (!failed.includes("rust")) dropOldBranches(GAME, branches);
+let fetched = false;
+if (clientBuild) {
+  try {
+    console.log(`Downloading the pictures of game build ${clientBuild}...`);
+    downloadPictures({ game: GAME, tools: TOOLS, steam: STEAM, account, build: clientBuild });
+    fetched = true;
+  } catch (error) { problems.push(`Game pictures: ${error.message}`); }
+}
 if ((read || due || state.code !== code) && existsSync(join(GAME, "snapshots/public/build.json"))) {
   try {
     run("game.mjs", 10, { SNAPSHOTS: join(GAME, "snapshots") });
@@ -181,7 +198,7 @@ if ((read || due || state.code !== code) && existsSync(join(GAME, "snapshots/pub
     freshWork(); // drop anything half-written
   }
 }
-if ((problems.length || skipped) && !read && reasons.length === 1 && !state.waiting) {
+if ((problems.length || skipped) && !read && !fetched && reasons.length === 1 && !state.waiting) {
   // Nothing else to publish: leave the site alone and try again on the next run.
   remove(WORK);
   if (!problems.length) process.exit(0);
@@ -203,7 +220,8 @@ images.own = (images.missing ?? []).filter((name) => existsSync(join(WORK, "asse
 const items = readJson(join(WORK, "data/current/items.json"), []).map((item) => item.ShortName);
 // Unreleased items on the "Coming next" page.
 const upcoming = readJson(join(WORK, "data/atlas/branches.json"), { branches: [] }).branches.flatMap((branch) => branch.changes.items.added.map((item) => item.key));
-const wanted = new Map([...new Set([...items, ...upcoming])].map((name) => [name, imageUrl(name, images)]).filter(([, url]) => url));
+const fromGame = gamePictures(GAME); // the newest there are; the hosts fill in for a server without a sign-in
+const wanted = new Map([...new Set([...items, ...upcoming])].map((name) => [name, fromGame.get(name) ?? imageUrl(name, images)]).filter(([, url]) => url));
 const index = readJson(indexPath, {});
 const pictures = await syncPictures({ dir: PICTURES, wanted, index, limit: PICTURES_PER_RUN, root: WORK });
 for (const name of Object.keys(index)) if (!wanted.has(name)) delete index[name];

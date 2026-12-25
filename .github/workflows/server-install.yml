@@ -77,6 +77,18 @@ jobs:
           sudo sed -i "s#^REPOSITORY=.*#REPOSITORY=file://$PWD#" /opt/rust-reference/bin/upgrade
           sudo /opt/rust-reference/bin/upgrade
           curl -fsS http://localhost:8080/ | grep -q 'assets/app.js?v='
+      - name: Steam sign-in
+        run: |
+          test "$(stat -c '%U %a' /opt/rust-reference/bin/steam-login)" = "root 755"
+          # Shows a real QR code; nobody scans it here.
+          sudo timeout 40 /opt/rust-reference/bin/steam-login > /tmp/login.txt || true
+          grep -q 'Steam Mobile App' /tmp/login.txt && grep -q '█' /tmp/login.txt
+          rm /tmp/login.txt
+          test "$(sudo stat -c '%U %a' /var/www/localhost/steam)" = "rust-reference 700"
+          sudo test ! -e /var/www/localhost/steam/account
+          sudo pkill -u rust-reference || true
+          sudo /opt/rust-reference/bin/steam-login --sign-out
+          sudo test ! -e /var/www/localhost/steam
       - name: Nothing temporary stays behind
         run: |
           ls -la /tmp /opt/rust-reference; sudo ls -la /var/www/localhost /var/www/localhost/game

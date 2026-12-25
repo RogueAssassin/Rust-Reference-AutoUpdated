@@ -53,6 +53,7 @@ The first run publishes the data that came with the code and fetches all item pi
 | `/var/www/DOMAIN/releases` | The last three builds |
 | `/var/www/DOMAIN/pictures` | Pictures as WebP, 512 px and 128 px |
 | `/var/www/DOMAIN/data` | Datasets and change history |
+| `/var/www/DOMAIN/steam` | The Steam sign-in, only when `steam-login` was used |
 | `/var/www/DOMAIN/game` | The Rust server files it reads, and what was read from each branch |
 | `/opt/rust-reference` | The code, Node.js and the game file tools with .NET |
 | `/etc/rust-reference.env` | Settings: `SITE_URL`, and optionally `PICTURES_PER_RUN` to limit downloads |
@@ -79,7 +80,15 @@ echo 'USER ALL=(root) NOPASSWD: /opt/rust-reference/bin/upgrade "", /usr/bin/sys
 sudo chmod 440 /etc/sudoers.d/rust-reference && sudo visudo -c
 ```
 
-**Pictures of brand-new items** can take weeks to reach the picture hosts, but the game has them on the day. Steam gives the game only to accounts that own it, so a PC with Rust installed can send what the site lacks, by hand or as a daily task:
+**Pictures from the game itself.** New items can take weeks to reach the picture hosts, but the game has them on the day. Steam gives the game only to accounts that own it. Sign in once by scanning a QR code with the Steam mobile app, and every picture comes from there, about 400 MB instead of the whole 56 GB game:
+
+```bash
+sudo /opt/rust-reference/bin/steam-login              # --sign-out forgets the account
+```
+
+No password is typed or stored. Steam's sign-in token is kept in `/var/www/DOMAIN/steam`, which only the service's user (and root) can open. Whoever gets hold of it can use that Steam account, so prefer one without anything else of value. The token expires after some months; the log then asks to sign in again, and the site keeps its pictures meanwhile.
+
+**Without a sign-in**, a PC with Rust installed can send what the site lacks, by hand or as a daily task:
 
 ```bash
 node scripts/client-pictures.mjs RUST_FOLDER --site https://DOMAIN --send SSH_HOST
