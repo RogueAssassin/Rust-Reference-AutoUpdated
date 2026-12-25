@@ -7,7 +7,8 @@ A searchable GitHub Pages reference for Rust server metadata, mirrored automatic
 - **Items** with pictures, IDs, stack sizes, crafting recipes, "used to craft" and skin cross-links.
 - **Blueprints**, **Entities**, **Prefabs**, **ConVars** and **Commands**, each searchable and filterable.
 - **Changes**: what every sync added, removed or modified.
-- Shareable links for every record, for example `#items/rifle.ak`.
+- One search across items, entities, convars and commands on the home page.
+- Shareable links for every record and search, for example `#items/rifle.ak` or `#items?q=rifle&category=0`.
 
 ## JSON API
 
