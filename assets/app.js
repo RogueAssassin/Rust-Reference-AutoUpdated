@@ -292,7 +292,7 @@ function parseHash() {
     const value = params.get(id);
     if (options.some(([option]) => option === value)) filters[id] = value;
   }
-  return { tab, key, q: params.get("q") ?? "", filters, sort: SORTS.some(([id]) => id === params.get("sort")) ? params.get("sort") : "auto" };
+  return { tab, key, q: params.get("q") ?? "", open: params.get("tab"), filters, sort: SORTS.some(([id]) => id === params.get("sort")) ? params.get("sort") : "auto" };
 }
 
 // ---------- shared markup ----------
@@ -376,7 +376,7 @@ const tags = (values) => `<div class="tags">${values.map((value) => `<span>${esc
 
 /** Shared record layout: breadcrumb, summary column, then tabs ([id, label, html]). */
 function recordPage(tab, { title, mono, code, image, pills = [], description, actions, quick, sections, open }) {
-  const first = sections.some(([id]) => id === open) ? open : sections[0][0];
+  const first = [state.open, open, sections[0][0]].find((id) => sections.some(([section]) => section === id));
   return `
     ${crumbs(tab, title)}
     <article class="record">
@@ -412,6 +412,10 @@ function selectSubtab(button, focus = false) {
     document.getElementById(tab.getAttribute("aria-controls")).hidden = !on;
   }
   if (focus) button.focus();
+  // Keep the tab in the address, so Back and shared links open the same one.
+  state.open = button.id.replace("tab-", "");
+  history.replaceState(null, "", `${link(state.tab, state.key)}?tab=${state.open}`);
+  current = location.hash;
 }
 
 // Index in the game's damage list -> what players call it.
@@ -668,7 +672,7 @@ const COLUMNS = {
 };
 function entry(tab, record) {
   const key = keyOf(tab, record), { title } = search.get(record), view = VIEWS[tab];
-  const open = `href="${link(tab, key)}" data-key="${esc(key)}" tabindex="-1"`;
+  const open = `href="${link(tab, key)}" data-key="${esc(key)}"`;
   const badge = VIEWS[tab].filters[0].options.some(([id]) => id === "new") || tab === "entities" ? freshPill(tab, record) : null;
   if (tab === "monuments") {
     return `<a class="entry line" ${open}><span class="who"><b class="plain">${esc(title)}</b><code>${breakable(record.prefab)}</code></span><span class="pills">${record.contents.map(contentPill).join("")}</span><span class="type">${esc(record.type)}${record.tier ? `<small>${esc(record.tier)}</small>` : ""}</span><span class="value">${esc((record.size ?? "—").replace(" x ", " × "))}</span></a>`;
@@ -727,7 +731,7 @@ async function renderList() {
   if (restoring && memory) {
     window.scrollTo(0, memory.y);
     const row = memory.key && $(`#results [data-key="${CSS.escape(memory.key)}"]`);
-    if (row) { rove(row); row.focus({ preventScroll: true }); }
+    row?.focus({ preventScroll: true });
   }
 }
 
@@ -748,22 +752,15 @@ function addBatch(size = BATCH) {
   if (!results || !found.length) { if ($("#more")) $("#more").hidden = true; return; }
   results.insertAdjacentHTML("beforeend", found.slice(shown, shown + size).map((record) => entry(tab, record)).join(""));
   listing.shown = Math.min(found.length, shown + size);
-  if (!shown) rove(results.querySelector(".entry"));
   const left = found.length - listing.shown;
   $("#more").hidden = !left;
-  $("#more button").textContent = `Show ${num(Math.min(BATCH, left))} more of ${num(left)}`;
+  $("#more button").textContent = left > BATCH ? `Show ${BATCH} more of ${num(left)}` : left === 1 ? "Show the last one" : `Show the last ${num(left)}`;
   // Re-observe so a tall window that still shows the button keeps filling.
   nearEnd.disconnect();
   if (left && listing.shown < BATCH * AUTO_BATCHES) nearEnd.observe($("#more"));
 }
 const nearEnd = new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) addBatch(); }, { rootMargin: "600px" });
 
-// The list is a single Tab stop; arrow keys move between its entries.
-function rove(target) {
-  if (!target) return;
-  for (const old of document.querySelectorAll('#results .entry[tabindex="0"]')) old.tabIndex = -1;
-  target.tabIndex = 0;
-}
 function applyList() {
   history.replaceState(null, "", listHash(state.tab, state)); // no history entry per keystroke
   if (listing.tab !== state.tab) return; // still loading: the first fill reads the new state
@@ -824,9 +821,9 @@ function renderHomeUpdates(ahead) {
   const coming = ahead ? comingBranches(ahead).filter((b) => changeCount(b.changes)) : [];
   $("#latest").innerHTML = `
     <div class="tiles">
-      <a class="tile" href="#changes"><small>Since the ${esc(shortDay(timeline.wipe))} wipe</small><b>${num(releases.reduce((sum, r) => sum + additions(r), 0))} additions</b><span>${num(items.length)} items, ${num(releases.reduce((sum, r) => sum + r.convars.length + r.commands.length, 0))} console entries</span></a>
+      <a class="tile" href="#changes"><small>Since the ${esc(shortDay(timeline.wipe))} wipe</small><b>${count(releases.reduce((sum, r) => sum + additions(r), 0), "addition")}</b><span>${count(items.length, "item")}, ${count(releases.reduce((sum, r) => sum + r.convars.length + r.commands.length, 0), "console entry", "console entries")}</span></a>
       <a class="tile" href="#changes"><small>Next forced wipe</small><b>${esc(plainDay(next))}</b><span>${esc(until(next))}</span></a>
-      <a class="tile" href="#upcoming"><small>Coming next</small><b>${coming.length ? `${num(Math.max(...coming.map((b) => changeCount(b.changes))))} changes` : "Nothing new yet"}</b><span>${coming.length ? `on ${esc(coming[0].id)}${coming.length > 1 ? ` and ${num(coming.length - 1)} more` : ""}` : "Test branches match the live game"}</span></a>
+      <a class="tile" href="#upcoming"><small>Coming next</small><b>${coming.length ? count(Math.max(...coming.map((b) => changeCount(b.changes))), "change") : "Nothing new yet"}</b><span>${coming.length ? `on ${esc(coming[0].id)}${coming.length > 1 ? ` and ${num(coming.length - 1)} more` : ""}` : "Test branches match the live game"}</span></a>
     </div>
     ${items.length ? `<section class="latest"><div class="latest-head"><h2>New items</h2><span>since ${esc(shortDay(timeline.wipe))}</span><a href="#items?show=new">All new items</a></div>${chipGrid(items.slice(0, 12))}</section>` : ""}`;
 }
@@ -904,6 +901,7 @@ function ago(iso) {
 const sumTotals = (entries) => entries.reduce((sum, { totals }) => ({ added: sum.added + totals.added, changed: sum.changed + totals.changed, removed: sum.removed + totals.removed }), { added: 0, changed: 0, removed: 0 });
 
 const updateTabs = () => `<nav class="subtabs" aria-label="Updates">${UPDATE_PAGES.map((id) => `<a href="#${id}"${id === state.tab ? ' aria-current="page"' : ""}>${id === "changes" ? "Released" : PAGES[id]}</a>`).join("")}</nav>`;
+const count = (n, one, many = `${one}s`) => `${num(n)} ${n === 1 ? one : many}`;
 const additions = (r) => r.items.length + r.entities.length + r.convars.length + r.commands.length;
 const changeCount = (changes) => Object.values(changes).reduce((sum, c) => sum + c.added.length + c.removed.length + c.changed.length, 0);
 /** Branches built after the live game: these preview the next update. */
@@ -921,7 +919,7 @@ const LONG = 60; // names shown before "Show all"
 function nameList(label, tone, rows) {
   if (!rows.length) return "";
   const html = (list) => list.map(([href, name, note]) => (href ? `<a href="${href}">` : "<span>") + esc(name) + (note ? ` <i>${note}</i>` : "") + (href ? "</a>" : "</span>")).join("");
-  return `<div class="change-list"><h4 class="${tone}">${esc(label)} ${num(rows.length)}</h4><div class="tags">${html(rows.slice(0, LONG))}</div>${rows.length > LONG
+  return `<div class="change-list"><h3 class="${tone}">${esc(label)} <small>${num(rows.length)}</small></h3><div class="tags">${html(rows.slice(0, LONG))}</div>${rows.length > LONG
     ? `<details class="rest"><summary>Show ${num(rows.length - LONG)} more</summary><div class="tags">${html(rows.slice(LONG))}</div></details>` : ""}</div>`;
 }
 
@@ -934,11 +932,17 @@ function releaseChart() {
   const months = [];
   for (const d = new Date(first); d.getTime() <= last; d.setUTCMonth(d.getUTCMonth() + 1, 1)) months.push(new Date(d));
   return `<div class="chart" role="group" aria-label="Additions per release"><div class="bars-axis">${list.map((r) =>
-    `<a class="bar ${r.wipe ? "wipe" : ""}" href="#changes" data-release="${r.date}" style="left:${at(Date.parse(r.date))}%;height:${((Math.log10(additions(r) + 1) / top) * 100).toFixed(1)}%" aria-label="${esc(plainDay(r.date))}: ${num(additions(r))} additions" title="${esc(plainDay(r.date))}: ${num(additions(r))} additions"></a>`).join("")}</div>
+    `<a class="bar ${r.wipe ? "wipe" : ""}" href="#changes" data-release="${r.date}" style="left:${at(Date.parse(r.date))}%;height:${((Math.log10(additions(r) + 1) / top) * 100).toFixed(1)}%" aria-label="${esc(plainDay(r.date))}: ${count(additions(r), "addition")}" title="${esc(plainDay(r.date))}: ${count(additions(r), "addition")}"></a>`).join("")}</div>
     <div class="months" aria-hidden="true">${months.map((d, i) => (i === 0 && months[1] && Number(at(months[1].getTime())) < 8 ? "" : `<span style="left:${at(d.getTime())}%">${esc(d.toLocaleDateString(undefined, { month: "short", timeZone: "UTC" }))}</span>`)).join("")}</div>
     <p class="legend"><span class="wipe">Forced wipe</span><span>Other patch</span><em>Records added, log scale</em></p></div>`;
 }
 
+const contents = (r) => [
+  r.items.length && count(r.items.length, "item"),
+  r.entities.length && count(r.entities.length, "entity", "entities"),
+  r.convars.length && count(r.convars.length, "convar"),
+  r.commands.length && count(r.commands.length, "command"),
+].filter(Boolean).join(", ");
 async function renderReleases() {
   await core;
   if (state.tab !== "changes") return;
@@ -948,14 +952,14 @@ async function renderReleases() {
     <div class="page-head"><h1>Updates</h1><p>What each game update added since ${esc(plainDay(timeline.start))}. Next forced wipe: <b>${esc(plainDay(next))}</b>, ${esc(until(next))}.</p></div>
     ${updateTabs()}
     ${releaseChart()}
-    ${timeline.releases.map((r) => `
-      <section class="release" id="release-${r.date}" tabindex="-1">
-        <div class="release-head"><h2>${esc(plainDay(r.date))}</h2>${r.wipe ? pill(["Forced wipe", "new"]) : ""}<span class="added">+${num(additions(r))}</span></div>
+    ${timeline.releases.map((r, i) => `
+      <details class="release" id="release-${r.date}" ${i < 2 ? "open" : ""}>
+        <summary class="release-head"><h2>${esc(plainDay(r.date))}</h2>${r.wipe ? pill(["Forced wipe", "new"]) : ""}<small>${contents(r)}</small><span class="added">+${num(additions(r))}</span></summary>
         ${r.items.length ? `<h3>Items <small>${num(r.items.length)}</small></h3>${chipGrid(r.items)}` : ""}
         ${nameList("Entities", "", r.entities.map(([name, path]) => [path && link("entities", path), name]))}
         ${nameList("ConVars", "", r.convars.map((name) => [link("convars", name), name]))}
         ${nameList("Commands", "", r.commands.map((name) => [link("commands", name), name]))}
-      </section>`).join("")}</div>`);
+      </details>`).join("")}</div>`);
 }
 
 const shownValue = (v) => (v === null || v === "" ? "none" : String(v).length > 60 ? `${String(v).slice(0, 60)}…` : String(v));
@@ -1130,6 +1134,7 @@ async function route() {
       await { changes: renderReleases, upcoming: renderUpcoming, synclog: renderSyncLog, api: renderApi }[tab]();
       if (state.tab === tab) $("#app").removeAttribute("aria-busy");
     } else await (key == null ? renderList() : renderRecord());
+    if (state.tab === tab && state.key === key && !(VIEWS[tab] && key == null)) restorePage();
   } catch (error) {
     if (state.tab !== tab || state.key !== key) return;
     show(`<div class="page-head"><h1>${esc(VIEWS[tab]?.label ?? PAGES[tab] ?? SITE)}</h1></div>${loadError(error)}`);
@@ -1138,10 +1143,21 @@ async function route() {
 
 // Remember where a list was left, before the next page replaces it.
 let current = location.hash;
+const pageMemory = new Map(); // record or page hash -> { y, href, open }: scroll, the link followed and open sections
+function restorePage() {
+  const memory = restoring && pageMemory.get(location.hash);
+  if (!memory) return;
+  document.querySelectorAll("#app details").forEach((details, i) => { details.open = memory.open[i] ?? details.open; });
+  if (memory.href) [...document.querySelectorAll("#app a")].find((a) => a.getAttribute("href") === memory.href && a.offsetParent)?.focus({ preventScroll: true });
+  window.scrollTo(0, memory.y);
+}
 window.addEventListener("hashchange", () => {
   if (listing.tab && listing.found.length) {
     const opened = parseHash();
     listMemory.set(current, { shown: listing.shown, y: window.scrollY, key: opened.tab === listing.tab ? opened.key : null });
+  } else {
+    const at = document.activeElement?.closest?.("#app a[href]");
+    pageMemory.set(current, { y: window.scrollY, href: at?.getAttribute("href"), open: [...document.querySelectorAll("#app details")].map((d) => d.open) });
   }
   current = location.hash;
   route();
@@ -1173,7 +1189,6 @@ document.addEventListener("focusin", (event) => {
     SEARCHED.forEach((name) => load(name).catch(() => {})); // warm the data while the person types
     if (event.target.value.trim()) renderHits();
   }
-  if (event.target.classList?.contains("entry")) rove(event.target);
 });
 
 // Clipboard API first; older browsers and non-secure contexts fall back to a hidden textarea.
@@ -1203,11 +1218,12 @@ document.addEventListener("click", async (event) => {
   if (bar) {
     event.preventDefault();
     const section = document.getElementById(`release-${bar.dataset.release}`);
+    section.open = true;
     section.scrollIntoView();
-    section.focus({ preventScroll: true });
+    section.querySelector("summary").focus({ preventScroll: true });
     return;
   }
-  if (target.closest("[data-skip]")) { ($("#results .entry[tabindex='0']") ?? $("#app h1") ?? $("#app")).focus(); return; }
+  if (target.closest("[data-skip]")) { ($("#results .entry") ?? $("#app h1") ?? $("#app")).focus(); return; }
   if (target.closest("[data-more]")) {
     const from = listing.shown;
     addBatch();
