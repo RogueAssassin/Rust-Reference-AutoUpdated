@@ -12,6 +12,8 @@ ExecStart=/opt/rust-reference/bin/node /opt/rust-reference/app/server/update.mjs
 TimeoutStartSec=30min
 # The site's folder is the only place this service can write to.
 Environment=SITE_DIR=__DIR__
+# Node.js gives up on an address after 250 ms, which is too short for hosts on another continent.
+Environment=NODE_OPTIONS=--network-family-autoselection-attempt-timeout=3000
 ReadWritePaths=__DIR__
 UMask=0022
 Nice=10
