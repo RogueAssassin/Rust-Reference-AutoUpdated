@@ -76,7 +76,8 @@ if [ "$(cat "$HOME_DIR/gamedata/version" 2>/dev/null)" != "$TOOLS_VERSION" ]; th
   BUILD="$(mktemp -d)"; trap 'rm -rf "${TEMP:-}" "${BUILD:-}"' EXIT
   cp "$SOURCE"/gamedata/{*.cs,*.csproj,packages.lock.json,build.sh} "$BUILD/"
   chown -R rust-reference:rust-reference "$BUILD"
-  runuser -u rust-reference -- env -C "$BUILD" bash "$BUILD/build.sh" "$BUILD/out" || fail "the game file tools could not be built. The installed site is unchanged."
+  # env -i: the caller's login settings point at folders this user may not open.
+  runuser -u rust-reference -- env -i -C "$BUILD" PATH=/usr/local/bin:/usr/bin:/bin LANG=C.UTF-8 bash "$BUILD/build.sh" "$BUILD/out" || fail "the game file tools could not be built. The installed site is unchanged."
   rm -rf "$HOME_DIR/gamedata.new" && cp -r "$BUILD/out" "$HOME_DIR/gamedata.new"
   chown -R root:root "$HOME_DIR/gamedata.new"
   chmod -R u=rwX,go=rX "$HOME_DIR/gamedata.new"
