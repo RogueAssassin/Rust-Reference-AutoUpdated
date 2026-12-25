@@ -9,7 +9,7 @@ const USER_AGENT = "Rust-Reference-AutoUpdated/2.0 (+https://github.com/RogueAss
 const RUST_SERVER = "258550"; // Steam app ID of the Rust Dedicated Server
 const PREVIEW_AGE = 60 * 86_400_000; // Carbon keeps abandoned preview builds around; hide those
 
-async function getJson(url, attempts = 3) {
+export async function getJson(url, attempts = 3) {
   const headers = { "User-Agent": USER_AGENT };
   // Optional: only raises GitHub's hourly request limit, which shared build machines can hit.
   if (process.env.GITHUB_TOKEN && url.startsWith("https://api.github.com/")) headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
