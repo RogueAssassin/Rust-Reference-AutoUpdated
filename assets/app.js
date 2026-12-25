@@ -1019,7 +1019,9 @@ async function renderUpcoming() {
       ${nameList("Removed console entries", "removed", commands.removed.map((c) => [link(c.type === "cmd" ? "commands" : "convars", c.key), c.key]))}</section>`;
   };
   const coming = comingBranches(data).sort((a, b) => changeCount(b.changes) - changeCount(a.changes)), older = data.branches.filter((b) => !coming.includes(b));
+  const unreadable = data.unreadable ?? [];
   show(`<div class="page">${head}
+    ${unreadable.length ? `<p class="note">Not compared: <code>${unreadable.map(esc).join("</code>, <code>")}</code>. These builds run on Rust's new engine, which stores its files in a different format.</p>` : ""}
     ${groupBranches(coming).map(branch).join("") || message("Nothing newer than the live game", "No test branch has been built since the last public update.")}
     ${older.length ? `<details class="older" open><summary>Older test branches (${num(older.length)})</summary><p class="note">Built before the live game. Only what they have and the live game doesn't is shown: it may be unreleased, or may since have been removed.</p>${groupBranches(older).map(branch).join("")}</details>` : ""}</div>`);
 }

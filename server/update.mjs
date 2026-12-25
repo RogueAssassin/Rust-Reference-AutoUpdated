@@ -124,7 +124,11 @@ if (!quick && pending.length) {
     } catch (error) {
       // Steam can close a test branch at any time; only the live game matters enough to report a failed run.
       if (branch.id === "public") problems.push(`Rust ${branch.id}: ${error.message}`);
-      else { skipped = true; console.warn(`Rust ${branch.id} was skipped: ${error.message}`); }
+      else {
+        read ||= readJson(join(GAME, "failed.json"), {})[branch.id]?.unsupported === true; // the site lists these
+        skipped = true;
+        console.warn(`Rust ${branch.id} was skipped: ${error.message}`);
+      }
     }
   }
 }
