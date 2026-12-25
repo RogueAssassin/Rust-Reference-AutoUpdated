@@ -9,19 +9,20 @@
 //             public      link to the live release (the web server's root)
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { closeSync, cpSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { closeSync, copyFileSync, cpSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { imageUrl } from "../assets/shared.mjs";
 import { dropOldBranches, pendingBranches, readBranch, tidyGameFolder } from "../scripts/gamefiles.mjs";
 import { fetchVersions } from "../scripts/versions.mjs";
-import { fileNames, syncPictures } from "./pictures.mjs";
+import { fileNames, MAX_BYTES, SAFE_NAME, syncPictures } from "./pictures.mjs";
 
 const APP = join(dirname(fileURLToPath(import.meta.url)), "..");
 if (!process.env.SITE_DIR) throw new Error("Set SITE_DIR to the site's folder, such as /var/www/rust.example.com");
 const STATE = resolve(process.env.SITE_DIR);
 const PICTURES_PER_RUN = Number(process.env.PICTURES_PER_RUN) || Infinity;
 const TOOLS = process.env.GAME_TOOLS && resolve(process.env.GAME_TOOLS); // made by gamedata/build.sh
+const INBOX = process.env.PICTURES_INBOX && resolve(process.env.PICTURES_INBOX); // filled by scripts/client-pictures.mjs --send
 const HOUR = 3_600_000;
 const KEEP_RELEASES = 3;
 
@@ -100,6 +101,14 @@ const statePath = join(STATE, "state.json"), indexPath = join(STATE, "pictures.j
 const state = readJson(statePath, { build: 224 }); // carries on from the last GitHub Pages build
 const code = codeVersion();
 const now = Date.now();
+/** Pictures somebody sent for items that no host has one for: name -> "time size". */
+const inbox = {};
+if (INBOX && existsSync(INBOX)) for (const file of readdirSync(INBOX).sort()) {
+  const name = file.slice(0, -5), info = lstatSync(join(INBOX, file));
+  // A file that is still arriving gets its turn on the next run.
+  if (file.endsWith(".webp") && SAFE_NAME.test(name) && info.isFile() && info.size && info.size <= MAX_BYTES && now - info.mtimeMs > 10_000) inbox[name] = `${Math.round(info.mtimeMs)} ${info.size}`;
+}
+const received = createHash("sha256").update(JSON.stringify(inbox)).digest("hex").slice(0, 16);
 
 // 1. Version numbers are three small requests, so they are checked on every run.
 const { versions, changed, failed } = await fetchVersions(readJson(versionsPath, {}));
@@ -117,6 +126,7 @@ const reasons = [
   changed.length && `new version: ${changed.join(", ")}`,
   !quick && pending.length && `game files to read: ${pending.map((b) => b.id).join(", ")}`,
   due && "data check due",
+  received !== state.received && Object.keys(inbox).length && "pictures received",
   state.waiting && `${state.waiting} pictures to fetch`,
 ].filter(Boolean);
 if (!reasons.length) {
@@ -183,6 +193,13 @@ writeJson(join(WORK, "data/versions.json"), versions);
 // 3. Pictures. Visitors only ever load them from this server: one that fails keeps its previous copy,
 // or shows the item's first letter until a later run gets it.
 const images = readJson(join(WORK, "data/images.json"), {});
+for (const name of images.missing ?? []) {
+  const target = join(WORK, "assets/pictures", `${name}.webp`);
+  if (!inbox[name] || existsSync(target)) continue;
+  mkdirSync(dirname(target), { recursive: true });
+  copyFileSync(join(INBOX, `${name}.webp`), target);
+}
+images.own = (images.missing ?? []).filter((name) => existsSync(join(WORK, "assets/pictures", `${name}.webp`)));
 const items = readJson(join(WORK, "data/current/items.json"), []).map((item) => item.ShortName);
 // Unreleased items on the "Coming next" page.
 const upcoming = readJson(join(WORK, "data/atlas/branches.json"), { branches: [] }).branches.flatMap((branch) => branch.changes.items.added.map((item) => item.key));
@@ -205,6 +222,7 @@ cpSync(join(WORK, "data"), saved, { recursive: true }); // before the build stam
 const published = { missing: images.missing ?? [] };
 published.local = Object.fromEntries([...wanted.keys()]
   .filter((name) => index[name]?.hash && fileNames(name, index[name].hash).every((file) => existsSync(join(PICTURES, file)))).map((name) => [name, index[name].hash]));
+published.missing = published.missing.filter((name) => !published.local[name]);
 writeFileSync(join(WORK, "data/images.json"), JSON.stringify(published));
 // Counted from the folders too, so a lost state file never reuses the number of the live release.
 const build = Math.max(state.build, ...readdirSync(RELEASES).map(Number).filter(Number.isInteger)) + 1;
@@ -223,7 +241,7 @@ goLive(String(build));
 renameSync(DATA, replaced);
 renameSync(saved, DATA);
 remove(replaced);
-writeJson(statePath, { build, code, synced, waiting: pictures.waiting, published: new Date().toISOString() });
+writeJson(statePath, { build, code, synced, received, waiting: pictures.waiting, published: new Date().toISOString() });
 
 const old = readdirSync(RELEASES).map(Number).filter(Number.isInteger).sort((a, b) => b - a).slice(KEEP_RELEASES);
 for (const release of old) if (String(release) !== liveRelease()) remove(join(RELEASES, String(release)));

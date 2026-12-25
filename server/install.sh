@@ -62,8 +62,8 @@ mkdir -p "$HOME_DIR/bin" "$DIR"
 chown rust-reference:rust-reference "$DIR"
 chmod 755 "$DIR"
 
-# Builds of earlier versions left files here. The user exists for this service only.
-find /tmp -mindepth 1 -maxdepth 1 -user rust-reference -exec rm -rf -- {} +
+# Earlier versions left files here. The user exists for this service only; the cache came from our npm.
+find /tmp -mindepth 1 -maxdepth 1 \( -user rust-reference -o -user root -name node-compile-cache \) -exec rm -rf -- {} +
 
 # Node.js: a private copy, so the system's own version is left alone. Upgrades also bring its security fixes.
 case "$(uname -m)" in x86_64) ARCH=x64 ;; aarch64) ARCH=arm64 ;; *) fail "unsupported processor: $(uname -m)" ;; esac
@@ -117,6 +117,11 @@ systemctl stop rust-reference.timer rust-reference.service 2>/dev/null || true
 rm -rf "$HOME_DIR/app"
 mv "$HOME_DIR/app.new" "$HOME_DIR/app"
 if [ -d "$HOME_DIR/gamedata.new" ]; then rm -rf "$HOME_DIR/gamedata" && mv "$HOME_DIR/gamedata.new" "$HOME_DIR/gamedata"; fi
+
+# Whoever runs this may drop pictures here (scripts/client-pictures.mjs); the service only reads them.
+mkdir -p "$HOME_DIR/pictures"
+if [ -n "${SUDO_USER:-}" ]; then chown "$SUDO_USER" "$HOME_DIR/pictures"; fi
+chmod 755 "$HOME_DIR/pictures"
 
 # The upgrade command repeats this install with the same options.
 printf '%s\n' "$DOMAIN" "$LISTEN" "$DIR" > "$HOME_DIR/options"
