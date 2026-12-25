@@ -2,14 +2,14 @@ name: Test server install
 # Runs the real installer on a clean Ubuntu machine: systemd service, nginx site and a second, quiet run.
 on:
   pull_request:
-    paths: ["server/**", "scripts/**", "assets/**", "index.html", ".github/workflows/server-install.yml"]
+    paths: ["server/**", "gamedata/**", "data/**", "scripts/**", "assets/**", "index.html", ".github/workflows/server-install.yml"]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   install:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - name: Install
@@ -37,9 +37,9 @@ jobs:
           curl -fsS --compressed $base/api/v1/items.json | jq -e 'length > 1000'
           picture=$(curl -fsS $base/api/v1/items.json | jq -r '[.[].Image | select(. and startswith("http://localhost:8080/pictures/"))][0]')
           curl -fsSI "$picture" | tee /dev/stderr | grep -i '^content-type: image/webp'
-          test "$(curl -s -o /dev/null -w '%{http_code}' $base/scripts/sync.mjs)" = 404
+          test "$(curl -s -o /dev/null -w '%{http_code}' $base/scripts/build.mjs)" = 404
           curl -fsSI $base/ | grep -i "^content-security-policy: default-src 'self'"
-          ! curl -fsS --compressed $base/api/v1/items.json $base/data/atlas/branches.json | grep -E 'cdn.carbonmod.gg|s3.rustlas.com|files.facepunch.com'
+          ! curl -fsS --compressed $base/ $base/api/v1/items.json $base/data/atlas/branches.json | grep -E 'cdn.carbonmod.gg|files.facepunch.com'
           test "$(curl -fsS -H 'Host: unknown.test' $base/)" = "other site"
       - name: Check the service and timer
         run: |
@@ -48,8 +48,19 @@ jobs:
           systemd-analyze verify /etc/systemd/system/rust-reference.service /etc/systemd/system/rust-reference.timer
           ps -o user= -p "$(systemctl show -p MainPID --value nginx)"
           before=$(readlink /var/www/localhost/public)
-          sudo systemctl start rust-reference
+          # Downloads the live game from Steam and reads it, exactly as the server does.
+          sudo systemctl start rust-reference || { journalctl -u rust-reference -n 60 --no-pager; exit 1; }
+          journalctl -u rust-reference -n 30 --no-pager
+          sudo du -sh /var/www/localhost/game/files
+          test "$(jq .build /var/www/localhost/game/snapshots/public/build.json)" = "$(curl -fsS http://localhost:8080/data/versions.json | jq -r '.rust[0].build')"
+          curl -fsS http://localhost:8080/data/metadata.json | jq -e '.rust_build and .datasets.items.count > 1000 and .datasets.prefabs.count > 10000'
           test "$(readlink /var/www/localhost/public)" != "$before" # pictures were still waiting
+      - name: Test branches
+        run: |
+          sudo systemctl start rust-reference || { journalctl -u rust-reference -n 60 --no-pager; exit 1; }
+          journalctl -u rust-reference -n 30 --no-pager
+          curl -fsS http://localhost:8080/data/atlas/branches.json | jq -e '.branches | length > 0'
+          curl -fsS http://localhost:8080/data/atlas/branches.json | jq -c '.branches[] | [.id, .build, (.changes | map_values(map_values(length)))]'
       - name: Upgrade over the existing install
         run: |
           sudo ./server/install.sh --domain localhost --listen 127.0.0.1:8080

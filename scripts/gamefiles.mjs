@@ -1,0 +1,88 @@
+#!/usr/bin/env node
+// Downloads the needed parts of the Rust Dedicated Server from Steam and reads them with gamedata/.
+//
+// Usage: node scripts/gamefiles.mjs FOLDER [BRANCH...]     (needs GAME_TOOLS, made by gamedata/build.sh)
+//
+// FOLDER/  files/              one copy of the server files, about 1.7 GB, reused for every branch:
+//                              Steam then only sends the parts that differ
+//          snapshots/BRANCH/   what was read from each branch, for scripts/game.mjs
+//          failed.json         builds that could not be read, so they are not retried on every run
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const RUST_SERVER = "258550"; // Steam app ID of the Rust Dedicated Server, free to download without an account
+const FILES = [
+  String.raw`regex:^Bundles/shared/(content|items\.preload|assetscenes)\.bundle$`,
+  String.raw`regex:^Bundles/items/[^/]+\.json$`,
+  String.raw`regex:^RustDedicated_Data/Managed/[^/]+\.dll$`,
+];
+const RETRY = 3_600_000;
+const readJson = (path, fallback) => (existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : fallback);
+
+/** `branches` is versions.rust: [{ id, build, updated }]. Lists the ones to read, the live game first. */
+export function pendingBranches(folder, tools, branches) {
+  const reader = readFileSync(join(tools, "version"), "utf8").trim(), failed = readJson(join(folder, "failed.json"), {});
+  return branches.filter(({ id, build }) => {
+    const have = readJson(join(folder, "snapshots", id, "build.json"), {});
+    if (String(have.build) === String(build) && have.reader === reader) return false;
+    const last = failed[id];
+    return !(last && last.build === build && last.reader === reader && Date.now() - Date.parse(last.at) < RETRY);
+  }).sort((a, b) => (b.id === "public") - (a.id === "public"));
+}
+
+/** Downloads and reads one branch. The earlier snapshot stays until the new one is complete. */
+export function readBranch(folder, tools, { id, build, updated }) {
+  if (!/^[a-z0-9_-]{1,40}$/i.test(id)) throw new Error("unexpected branch name");
+  const files = join(folder, "files"), next = join(folder, "next"), target = join(folder, "snapshots", id), home = join(folder, "home");
+  const reader = readFileSync(join(tools, "version"), "utf8").trim(), failedPath = join(folder, "failed.json");
+  for (const path of [files, home, dirname(target)]) mkdirSync(path, { recursive: true });
+  const list = join(folder, "files.txt");
+  writeFileSync(list, FILES.join("\n") + "\n");
+  const run = (dll, args, minutes, stdio) => execFileSync(join(tools, "dotnet/dotnet"), [join(tools, dll), ...args], {
+    cwd: folder, stdio, timeout: minutes * 60_000, killSignal: "SIGKILL", maxBuffer: 64 * 1024 * 1024,
+    env: { PATH: process.env.PATH, HOME: home, DOTNET_ROOT: join(tools, "dotnet"), DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: "1", DOTNET_gcServer: "0" },
+  });
+  const failed = readJson(failedPath, {});
+  try {
+    const args = ["-app", RUST_SERVER, "-branch", id, "-os", "linux", "-osarch", "64", "-dir", files, "-filelist", list];
+    try {
+      run("downloader/DepotDownloader.dll", args, 40, ["ignore", "pipe", "pipe"]);
+    } catch (error) {
+      const output = String(error.stdout ?? "").trim().split(/\r?\n/).slice(-4).join(" | ");
+      throw new Error(`the download failed (${output || error.message})`);
+    }
+    rmSync(next, { recursive: true, force: true });
+    mkdirSync(next);
+    run("reader/RustGameData.dll", [files, next], 10, ["ignore", "ignore", "inherit"]);
+    writeFileSync(join(next, "build.json"), JSON.stringify({ build: Number(build), updated, reader }) + "\n");
+    rmSync(target, { recursive: true, force: true });
+    renameSync(next, target);
+    delete failed[id];
+  } catch (error) {
+    failed[id] = { build, reader, at: new Date().toISOString() };
+    throw error;
+  } finally {
+    writeFileSync(failedPath, JSON.stringify(failed) + "\n");
+  }
+}
+
+/** Forgets branches Steam no longer offers. */
+export function dropOldBranches(folder, branches) {
+  const snapshots = join(folder, "snapshots");
+  if (!existsSync(snapshots) || !branches.length) return;
+  for (const id of readdirSync(snapshots)) if (!branches.some((b) => b.id === id)) rmSync(join(snapshots, id), { recursive: true, force: true });
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const [folder, ...only] = process.argv.slice(2), tools = process.env.GAME_TOOLS;
+  if (!folder || !tools) throw new Error("Usage: GAME_TOOLS=FOLDER node scripts/gamefiles.mjs FOLDER [BRANCH...]");
+  const { rust } = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "data", "versions.json"), "utf8"));
+  const root = resolve(folder);
+  mkdirSync(root, { recursive: true });
+  for (const branch of pendingBranches(root, resolve(tools), rust.filter((b) => !only.length || only.includes(b.id)))) {
+    console.log(`Reading ${branch.id}, build ${branch.build}...`);
+    readBranch(root, resolve(tools), branch);
+  }
+}

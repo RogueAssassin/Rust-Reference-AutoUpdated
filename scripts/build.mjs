@@ -2,21 +2,19 @@
 // Generates the derived, read-only JSON API under api/v1 from data/current.
 // The output is not committed; server/update.mjs runs this right before publishing.
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { withExtras } from "../assets/shared.mjs";
 import { buildApi } from "./api.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (path) => JSON.parse(readFileSync(join(ROOT, path), "utf8"));
 
-const extra = existsSync(join(ROOT, "data/atlas/extra.json")) ? read("data/atlas/extra.json") : {};
 // SITE_URL (self-hosted copies only) turns local picture paths into full addresses in the API.
 const files = buildApi({
-  items: withExtras("items", read("data/current/items.json"), extra),
-  blueprints: withExtras("blueprints", read("data/current/blueprints.json"), extra),
-  images: { ...read("data/images.json"), rustlas: extra.images ?? [], base: process.env.SITE_URL },
+  items: read("data/current/items.json"),
+  blueprints: read("data/current/blueprints.json"),
+  images: { ...read("data/images.json"), base: process.env.SITE_URL },
   metadata: read("data/metadata.json"),
   generatedAt: new Date().toISOString(),
 });
@@ -42,7 +40,7 @@ writeFileSync(join(ROOT, "data/metadata.json"), JSON.stringify(metadata, null, 2
 
 // Published copy only: version the asset URLs so browsers never pair a new page with
 // cached scripts or styles from the previous deploy.
-const assets = ["assets/style.css", "assets/app.js", "assets/shared.mjs"];
+const assets = ["assets/style.css", "assets/app.js", "assets/shared.mjs", "assets/logo.svg"];
 const version = assets
   .reduce((hash, path) => hash.update(readFileSync(join(ROOT, path))), createHash("sha256"))
   .digest("hex")
@@ -55,7 +53,7 @@ const stamp = (path, replacements) => {
   }
   writeFileSync(join(ROOT, path), source);
 };
-stamp("index.html", ["assets/style.css", "assets/app.js"]);
-stamp("assets/app.js", ["./shared.mjs"]);
+stamp("index.html", ["assets/style.css", "assets/app.js", "assets/logo.svg"]);
+stamp("assets/app.js", ["./shared.mjs", "assets/logo.svg"]);
 
 console.log(`Wrote ${Object.keys(files).length} API files.`);

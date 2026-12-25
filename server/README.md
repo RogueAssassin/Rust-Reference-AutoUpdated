@@ -1,6 +1,6 @@
 # Running the site on your own server
 
-For a Linux server with systemd (tested on Ubuntu 24.04), x64 or ARM64. It needs about 200 MB for the updater and its own copy of Node.js, plus the site data and pictures.
+For a Linux server with systemd (tested on Ubuntu 24.04), x64 or ARM64. It needs about 350 MB for the updater with its own copies of Node.js and .NET, 2 GB for the parts of the Rust server files it reads, plus the site data and pictures. Reading a new build briefly takes about 1.5 GB of memory.
 
 ## Install
 
@@ -41,11 +41,11 @@ sudo certbot --nginx -d rust.example.com
 A systemd timer runs `server/update.mjs` every 15 minutes as its own user without special rights:
 
 1. Checks the Rust server build on Steam and the latest Oxide and Carbon releases (three small requests).
-2. Stops there if nothing is new. The full data is checked when Rust updates, hourly for the first day after that, and otherwise every six hours.
-3. Refreshes the data and any new pictures, then builds a complete copy of the site in a work folder.
+2. Stops there if nothing is new. When Steam has a new Rust build, it downloads the parts that changed and reads the new data from them: the live game first, test branches on the next run.
+3. Fetches any new pictures, then builds a complete copy of the site in a work folder.
 4. Switches the live site to that copy in one step, only if everything worked. If a source is down, the last good version stays up.
 
-The first run also fetches all item pictures, which takes a few minutes. Visitors never load anything from another address, and a content security policy enforces that. An item without a stored picture shows its first letter until a later run gets it.
+The first run publishes the data that came with the code and fetches all item pictures, which takes a few minutes. The next run downloads the game files, about 1 GB; later updates are much smaller. Visitors never load anything from another address, and a content security policy enforces that. An item without a stored picture shows its first letter until a later run gets it.
 
 | Path | Contents |
 | --- | --- |
@@ -53,7 +53,8 @@ The first run also fetches all item pictures, which takes a few minutes. Visitor
 | `/var/www/DOMAIN/releases` | The last three builds |
 | `/var/www/DOMAIN/pictures` | Pictures as WebP, 512 px and 128 px |
 | `/var/www/DOMAIN/data` | Datasets and change history |
-| `/opt/rust-reference` | The code and Node.js |
+| `/var/www/DOMAIN/game` | The Rust server files it reads, and what was read from each branch |
+| `/opt/rust-reference` | The code, Node.js and the game file tools with .NET |
 | `/etc/rust-reference.env` | Settings: `SITE_URL`, and optionally `PICTURES_PER_RUN` to limit downloads |
 | `/etc/nginx/sites-available/rust-reference` | The nginx site (`conf.d/rust-reference.conf` where nginx has no `sites-enabled`) |
 
@@ -99,4 +100,4 @@ sudo userdel rust-reference
 
 ## Data and pictures
 
-Item data comes from Carbon and Rustlas, build numbers from Steam (through api.steamcmd.net) and GitHub. Item pictures are © Facepunch Studios; check their terms before hosting copies publicly.
+Game data is read from the Rust Dedicated Server files on Steam. Build numbers come from Steam (through api.steamcmd.net) and GitHub, picture files from Carbon's CDN and Facepunch. Rust, its data and its item pictures are © Facepunch Studios; check their terms before hosting copies publicly.
