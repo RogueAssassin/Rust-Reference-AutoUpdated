@@ -14,24 +14,23 @@ jobs:
     permissions:
       contents: write
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-      - name: Synchronize and validate metadata
-        run: node scripts/sync.mjs
-      - name: Add loot, stats and upcoming changes from Rustlas
-        # An extra on top of Carbon's data: an outage there keeps the previous files.
-        continue-on-error: true
-        timeout-minutes: 10
-        run: node scripts/atlas.mjs
       - name: Check Rust, Oxide and Carbon versions
-        continue-on-error: true
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/versions.mjs
+      - name: Read the Rust server files
+        # About 1 GB from Steam, so only when the live game has a new build.
+        run: |
+          [ "$(jq -r '.rust[0].build' data/versions.json)" != "$(jq -r '.rust_build' data/metadata.json)" ] || exit 0
+          ./gamedata/build.sh "$RUNNER_TEMP/tools"
+          GAME_TOOLS="$RUNNER_TEMP/tools" node scripts/gamefiles.mjs "$RUNNER_TEMP/game" public
+          node scripts/game.mjs "$RUNNER_TEMP/game/snapshots"
       - name: Commit changed metadata
         # Preview builds change daily, so new version numbers alone are not worth a commit.
         run: |

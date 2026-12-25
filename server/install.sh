@@ -69,6 +69,21 @@ if ! node_ok "$HOME_DIR/node/bin/node"; then
 fi
 ln -sfn "$HOME_DIR/node/bin/node" "$HOME_DIR/bin/node"
 
+# The tools that read the game files: built as an ordinary user, and only again when their code changed.
+command -v git >/dev/null || fail "git is needed (Debian/Ubuntu: apt install git)."
+TOOLS_VERSION="$(cat "$SOURCE"/gamedata/*.cs "$SOURCE"/gamedata/*.csproj "$SOURCE/gamedata/packages.lock.json" "$SOURCE/gamedata/build.sh" | sha256sum | cut -c1-16)"
+if [ "$(cat "$HOME_DIR/gamedata/version" 2>/dev/null)" != "$TOOLS_VERSION" ]; then
+  BUILD="$(mktemp -d)"; trap 'rm -rf "${TEMP:-}" "${BUILD:-}"' EXIT
+  cp "$SOURCE"/gamedata/{*.cs,*.csproj,packages.lock.json,build.sh} "$BUILD/"
+  chown -R rust-reference:rust-reference "$BUILD"
+  # env -i: the caller's login settings point at folders this user may not open.
+  runuser -u rust-reference -- env -i -C "$BUILD" PATH=/usr/local/bin:/usr/bin:/bin LANG=C.UTF-8 bash "$BUILD/build.sh" "$BUILD/out" || fail "the game file tools could not be built. The installed site is unchanged."
+  rm -rf "$HOME_DIR/gamedata.new" && cp -r "$BUILD/out" "$HOME_DIR/gamedata.new"
+  chown -R root:root "$HOME_DIR/gamedata.new"
+  chmod -R u=rwX,go=rX "$HOME_DIR/gamedata.new"
+  chmod 755 "$HOME_DIR/gamedata.new/dotnet/dotnet"
+fi
+
 echo "Installing the site..."
 rm -rf "$HOME_DIR/app.new" && mkdir "$HOME_DIR/app.new"
 for path in index.html assets data scripts; do cp -r "$SOURCE/$path" "$HOME_DIR/app.new/"; done
@@ -82,6 +97,7 @@ chmod -R u=rwX,go=rX "$HOME_DIR/app.new"
 systemctl stop rust-reference.timer rust-reference.service 2>/dev/null || true
 rm -rf "$HOME_DIR/app"
 mv "$HOME_DIR/app.new" "$HOME_DIR/app"
+if [ -d "$HOME_DIR/gamedata.new" ]; then rm -rf "$HOME_DIR/gamedata" && mv "$HOME_DIR/gamedata.new" "$HOME_DIR/gamedata"; fi
 
 # The upgrade command repeats this install with the same options.
 printf '%s\n' "$DOMAIN" "$LISTEN" "$DIR" > "$HOME_DIR/options"
@@ -139,6 +155,7 @@ cat <<DONE
 Done. The site is in $DIR and answers on $LISTEN for $DOMAIN and checks for updates every 15 minutes.
   Update now:   sudo systemctl start rust-reference
   New code:     sudo $HOME_DIR/bin/upgrade
+  Game files:   the next update downloads them from Steam, about 1 GB the first time
   See the log:  journalctl -u rust-reference -n 50
   Next check:   systemctl list-timers rust-reference.timer
 DONE

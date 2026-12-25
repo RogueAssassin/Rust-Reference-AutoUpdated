@@ -4,6 +4,7 @@
 //
 // SITE_DIR/   data/       the server's own copy of the datasets and history
 //             pictures/   converted item pictures, shared by all releases
+//             game/       parts of the Rust server files, and what was read from each Steam branch
 //             releases/N  finished copies of the site
 //             public      link to the live release (the web server's root)
 import { execFileSync } from "node:child_process";
@@ -12,6 +13,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, r
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { imageUrl } from "../assets/shared.mjs";
+import { dropOldBranches, pendingBranches, readBranch } from "../scripts/gamefiles.mjs";
 import { fetchVersions } from "../scripts/versions.mjs";
 import { fileNames, syncPictures } from "./pictures.mjs";
 
@@ -19,11 +21,11 @@ const APP = join(dirname(fileURLToPath(import.meta.url)), "..");
 if (!process.env.SITE_DIR) throw new Error("Set SITE_DIR to the site's folder, such as /var/www/rust.example.com");
 const STATE = resolve(process.env.SITE_DIR);
 const PICTURES_PER_RUN = Number(process.env.PICTURES_PER_RUN) || Infinity;
-const BRANCH_PICTURES = "https://s3.rustlas.com/"; // the only host accepted for pictures named in branch data
+const TOOLS = process.env.GAME_TOOLS && resolve(process.env.GAME_TOOLS); // made by gamedata/build.sh
 const HOUR = 3_600_000;
 const KEEP_RELEASES = 3;
 
-const DATA = join(STATE, "data"), WORK = join(STATE, "work"), RELEASES = join(STATE, "releases"), PICTURES = join(STATE, "pictures");
+const DATA = join(STATE, "data"), WORK = join(STATE, "work"), RELEASES = join(STATE, "releases"), PICTURES = join(STATE, "pictures"), GAME = join(STATE, "game");
 const readJson = (path, fallback) => (existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : fallback);
 const writeJson = (path, value) => {
   writeFileSync(`${path}.tmp`, JSON.stringify(value, null, 2) + "\n");
@@ -66,6 +68,9 @@ mkdirSync(RELEASES, { recursive: true });
 const saved = join(STATE, "data.next");
 // An earlier run was cut off between its last two renames: the finished copy is still there.
 if (!existsSync(DATA) && existsSync(saved)) renameSync(saved, DATA);
+// The data that came with the code replaces the server's own only when its format is newer.
+const schema = (folder) => readJson(join(folder, "metadata.json"), {}).schema ?? 0;
+if (existsSync(DATA) && schema(DATA) < schema(join(APP, "data"))) remove(DATA);
 if (!existsSync(DATA)) cpSync(join(APP, "data"), DATA, { recursive: true });
 const statePath = join(STATE, "state.json"), indexPath = join(STATE, "pictures.json"), versionsPath = join(DATA, "versions.json");
 const state = readJson(statePath, { build: 224 }); // carries on from the last GitHub Pages build
@@ -73,19 +78,28 @@ const code = codeVersion();
 const now = Date.now();
 
 // 1. Version numbers are three small requests, so they are checked on every run.
-const { versions, changed } = await fetchVersions(readJson(versionsPath, {}));
-const rustUpdated = Date.parse(versions.rust?.[0]?.updated ?? 0);
-// Data feeds follow a game update by minutes to hours: look hourly on the first day, then every six hours.
-const interval = now - rustUpdated < 24 * HOUR ? HOUR : 6 * HOUR;
+const { versions, changed, failed } = await fetchVersions(readJson(versionsPath, {}));
+mkdirSync(GAME, { recursive: true });
+const branches = versions.rust ?? [];
+const pending = TOOLS ? pendingBranches(GAME, TOOLS, branches) : [];
+// Publish an install or upgrade straight away; the download of the game files waits for the next run.
+const quick = !existsSync(join(STATE, "public")) || (state.code !== code && !process.env.FORCE);
+const readBuild = readJson(join(GAME, "snapshots/public/build.json"), {}).build;
+// Read but not in the data yet, or time to look again for pictures: those can appear later than the item.
+const due = Boolean(readBuild) && (readBuild !== readJson(join(DATA, "metadata.json"), {}).rust_build || !(now - Date.parse(state.synced ?? 0) < 6 * HOUR));
 const reasons = [
   process.env.FORCE && "forced",
   !existsSync(join(STATE, "public")) && "first run",
   state.code !== code && "new code",
   changed.length && `new version: ${changed.join(", ")}`,
-  !(now - Date.parse(state.synced ?? 0) < interval) && "data check due",
+  !quick && pending.length && `game files to read: ${pending.map((b) => b.id).join(", ")}`,
+  due && "data check due",
   state.waiting && `${state.waiting} pictures to fetch`,
 ].filter(Boolean);
 if (!reasons.length) {
+  // The page shows when the last check was.
+  const path = join(STATE, "public/data/metadata.json"), metadata = readJson(path, null);
+  if (metadata && !failed.includes("rust")) writeJson(path, { ...metadata, checked_at: new Date().toISOString() });
   console.log("Nothing new.");
   process.exit(0);
 }
@@ -97,35 +111,37 @@ const freshWork = () => {
   remove(WORK);
   for (const path of ["index.html", "assets", "scripts"]) cpSync(join(APP, path), join(WORK, path), { recursive: true });
   cpSync(DATA, join(WORK, "data"), { recursive: true });
-  // This one is a snapshot that ships with the code, not something the server updates.
-  cpSync(join(APP, "data/atlas/monuments.json"), join(WORK, "data/atlas/monuments.json"));
 };
 freshWork();
-let synced = state.synced;
-if (process.env.FORCE || changed.includes("rust") || !(now - Date.parse(state.synced ?? 0) < interval)) {
+let synced = state.synced, read = false, skipped = false;
+if (!quick && pending.length) {
+  // A new live build goes out on its own first; the test branches follow on the next run.
+  for (const branch of pending[0].id === "public" ? [pending[0]] : pending) {
+    try {
+      console.log(`Reading ${branch.id}, build ${branch.build}...`);
+      readBranch(GAME, TOOLS, branch);
+      read = true;
+    } catch (error) {
+      // Steam can close a test branch at any time; only the live game matters enough to report a failed run.
+      if (branch.id === "public") problems.push(`Rust ${branch.id}: ${error.message}`);
+      else { skipped = true; console.warn(`Rust ${branch.id} was skipped: ${error.message}`); }
+    }
+  }
+}
+if (!failed.includes("rust")) dropOldBranches(GAME, branches);
+if ((read || due || state.code !== code) && existsSync(join(GAME, "snapshots/public/build.json"))) {
   try {
-    run("sync.mjs", 10);
+    run("game.mjs", 10, { SNAPSHOTS: join(GAME, "snapshots") });
     synced = new Date().toISOString();
   } catch (error) {
-    problems.push(`Carbon data: ${error.message}`);
+    problems.push(`Game data: ${error.message}`);
     freshWork(); // drop anything half-written
   }
-  const before = join(STATE, "atlas.saved");
-  remove(before);
-  cpSync(join(WORK, "data/atlas"), before, { recursive: true });
-  try {
-    run("atlas.mjs", 10);
-  } catch (error) {
-    // An extra: the previous files stay, and the next check tries again.
-    console.warn(`Rustlas data kept its previous version (${error.message}).`);
-    remove(join(WORK, "data/atlas"));
-    cpSync(before, join(WORK, "data/atlas"), { recursive: true });
-  }
-  remove(before);
 }
-if (problems.length && reasons.length === 1 && reasons[0] === "data check due") {
+if ((problems.length || skipped) && !read && reasons.length === 1 && !state.waiting) {
   // Nothing else to publish: leave the site alone and try again on the next run.
   remove(WORK);
+  if (!problems.length) process.exit(0);
   console.error(problems.join("\n"));
   process.exit(1);
 }
@@ -133,13 +149,11 @@ writeJson(join(WORK, "data/versions.json"), versions);
 
 // 3. Pictures. Visitors only ever load them from this server: one that fails keeps its previous copy,
 // or shows the item's first letter until a later run gets it.
-const images = { ...readJson(join(WORK, "data/images.json"), {}), rustlas: readJson(join(WORK, "data/atlas/extra.json"), {}).images ?? [] };
-const items = [...readJson(join(WORK, "data/current/items.json"), []), ...(readJson(join(WORK, "data/atlas/extra.json"), {}).items ?? [])];
-const wanted = new Map(items.map((item) => [item.ShortName, imageUrl(item.ShortName, images)]).filter(([, url]) => url));
+const images = readJson(join(WORK, "data/images.json"), {});
+const items = readJson(join(WORK, "data/current/items.json"), []).map((item) => item.ShortName);
 // Unreleased items on the "Coming next" page.
-const branches = readJson(join(WORK, "data/atlas/branches.json"), { branches: [] });
-const upcoming = branches.branches.flatMap((branch) => branch.changes.items.added);
-for (const { key, image } of upcoming) if (image?.startsWith(BRANCH_PICTURES) && !wanted.has(key)) wanted.set(key, image);
+const upcoming = readJson(join(WORK, "data/atlas/branches.json"), { branches: [] }).branches.flatMap((branch) => branch.changes.items.added.map((item) => item.key));
+const wanted = new Map([...new Set([...items, ...upcoming])].map((name) => [name, imageUrl(name, images)]).filter(([, url]) => url));
 const index = readJson(indexPath, {});
 const pictures = await syncPictures({ dir: PICTURES, wanted, index, limit: PICTURES_PER_RUN });
 writeJson(indexPath, index);
@@ -158,10 +172,6 @@ const published = { missing: images.missing ?? [] };
 published.local = Object.fromEntries([...wanted.keys()]
   .filter((name) => index[name] && fileNames(name, index[name].hash).every((file) => existsSync(join(PICTURES, file)))).map((name) => [name, index[name].hash]));
 writeFileSync(join(WORK, "data/images.json"), JSON.stringify(published));
-for (const item of upcoming) item.image = imageUrl(item.key, published, true);
-writeFileSync(join(WORK, "data/atlas/branches.json"), JSON.stringify(branches));
-const page = readFileSync(join(WORK, "index.html"), "utf8");
-writeFileSync(join(WORK, "index.html"), page.replace(/^\s*<link rel="preconnect"[^>]*>\n/m, ""));
 const build = state.build + 1;
 run("build.mjs", 5, { GITHUB_RUN_NUMBER: String(build), GITHUB_SHA: "" });
 remove(join(WORK, "scripts"));

@@ -14,7 +14,6 @@ export const RARITIES = { 0: "None", 1: "Common", 2: "Uncommon", 3: "Rare", 4: "
 export const IMAGE_SOURCES = {
   carbon: "https://cdn.carbonmod.gg/items/{shortname}.png",
   facepunch: "https://files.facepunch.com/rust/item/{shortname}_512.png",
-  rustlas: "https://s3.rustlas.com/images/{shortname}.png",
 };
 
 export const categoryName = (n) => ITEM_CATEGORIES[n] ?? `Category ${n}`;
@@ -22,8 +21,7 @@ export const rarityName = (n) => RARITIES[n] ?? `Rarity ${n}`;
 
 /**
  * Resolve the picture for an item shortname. `images` is data/images.json:
- * { fallback: [shortnames only on the Facepunch host], missing: [no picture on either host] },
- * plus `rustlas` (from data/atlas/extra.json) for the few pictures only Rustlas has.
+ * { fallback: [shortnames only on the Facepunch host], missing: [no picture on either host] }.
  * A self-hosted copy (see server/) adds `local`: { shortname: hash } for the pictures it stores itself.
  * It then never points anywhere else: an item without a local picture has none. It may also set `base` to get full addresses. `small` picks the 128 px version, which only local pictures have.
  * Returns null when no picture is known to exist.
@@ -34,8 +32,7 @@ export function imageUrl(shortName, images, small = false) {
     if (!Object.hasOwn(images.local, shortName)) return null;
     return `${images.base ?? ""}pictures/${encodeURIComponent(shortName)}.${images.local[shortName]}${small ? "-s" : ""}.webp`;
   }
-  const source = images?.rustlas?.includes(shortName) ? "rustlas"
-    : images?.missing?.includes(shortName) ? null
+  const source = images?.missing?.includes(shortName) ? null
     : images?.fallback?.includes(shortName) ? "facepunch" : "carbon";
   if (!source) return null;
   return IMAGE_SOURCES[source].replace("{shortname}", encodeURIComponent(shortName));
@@ -131,14 +128,6 @@ export function changelogEntry(dataset, at, diff, limit = 100) {
     removed: diff.removed.slice(0, limit),
     changed: diff.changed.slice(0, limit),
   };
-}
-
-/** Carbon's records plus the ones only Rustlas has. Carbon wins as soon as it lists a record too. */
-export function withExtras(dataset, records, extra) {
-  const more = extra?.[dataset];
-  if (!more?.length) return records;
-  const known = new Set(records.map((record) => keyOf(dataset, record)));
-  return [...records, ...more.filter((record) => !known.has(keyOf(dataset, record)))];
 }
 
 /** Facepunch's forced wipe is the first Thursday of the month. `date` is "YYYY-MM-DD". */

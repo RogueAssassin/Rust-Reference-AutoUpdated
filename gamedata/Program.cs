@@ -1,0 +1,45 @@
+// Reads Rust's data from the files of a dedicated server and writes it as JSON.
+// Usage: RustGameData SERVER_FOLDER OUTPUT_FOLDER
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using AssetsTools.NET;
+
+if (args.Length != 2)
+{
+    Console.Error.WriteLine("Usage: RustGameData SERVER_FOLDER OUTPUT_FOLDER");
+    return 2;
+}
+var (server, output) = (args[0], args[1]);
+var game = new GameFiles(server);
+var code = new GameCode(server);
+var paths = new Prefabs(game, code);
+var items = new Items(server, game, paths, code);
+var (prefabs, entities, loot, monuments) = paths.Scan(items);
+var (convars, commands) = code.Console();
+
+Directory.CreateDirectory(output);
+Save("items", items.All, items.All.Count);
+Save("blueprints", items.Blueprints, items.Blueprints.Count);
+Save("entities", entities, entities.Count);
+Save("prefabs", prefabs, prefabs.Count);
+Save("convars", convars, convars.Count);
+Save("commands", commands, commands.Count);
+Save("loot", loot, loot.Count);
+Save("stats", items.Stats, items.Stats.Count);
+Save("monuments", monuments, monuments.Count);
+return 0;
+
+void Save(string name, object value, int count)
+{
+    File.WriteAllText(Path.Combine(output, name + ".json"), JsonSerializer.Serialize(value, Json.Options) + "\n");
+    Console.WriteLine($"{name}: {count}");
+}
+
+static class Json
+{
+    public static readonly JsonSerializerOptions Options = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping, MaxDepth = 128 };
+
+    /// <summary>Unity stores 0.1 as 0.10000000149; people want to read 0.1.</summary>
+    public static double Round(float value) => Math.Round(double.Parse(value.ToString("R", System.Globalization.CultureInfo.InvariantCulture), System.Globalization.CultureInfo.InvariantCulture), 5);
+    public static double Number(AssetTypeValueField field) => Round(field.AsFloat);
+}

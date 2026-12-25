@@ -6,15 +6,14 @@
   <title>Rogue Rust Reference</title>
   <meta name="description" content="Searchable, automatically updated Rust server reference: items with pictures, blueprints, loot tables, monuments, upcoming changes, entities, prefabs, convars and commands, plus a static JSON API.">
   <meta name="theme-color" content="#0c0c0d">
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='3' fill='%23ff5a32'/%3E%3Ctext x='16' y='23.5' text-anchor='middle' font-family='Bahnschrift,Arial Narrow,Arial,sans-serif' font-weight='700' font-size='22' fill='%230c0c0d'%3ER%3C/text%3E%3C/svg%3E">
-  <link rel="preconnect" href="https://cdn.carbonmod.gg" crossorigin>
+  <link rel="icon" type="image/svg+xml" href="assets/logo.svg">
   <link rel="preload" href="assets/fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="assets/style.css">
 </head>
 <body>
   <button type="button" class="skip" data-skip>Skip to content</button>
   <header class="top">
-    <a class="brand" href="#home"><span class="logo" aria-hidden="true">R</span><b>Rogue Rust</b></a>
+    <a class="brand" href="#home"><img class="logo" src="assets/logo.svg" alt="" width="30" height="30"><b>Rogue Rust</b></a>
     <nav id="nav" class="nav" aria-label="Main">
       <a href="#items" data-tab="items">Items</a>
       <a href="#blueprints" data-tab="blueprints">Blueprints</a>
@@ -27,7 +26,7 @@
       <a href="#changes" data-tab="changes">Updates</a>
       <a href="#api" data-tab="api">API</a>
     </nav>
-    <div class="status" id="status"><small id="statusLabel">Updated</small><b id="statusMain">…</b></div>
+    <a class="status" id="status" href="#synclog"><small id="statusLabel">Data</small><b id="statusMain">…</b></a>
   </header>
 
   <main id="app" tabindex="-1"></main>
@@ -36,7 +35,7 @@
   <p id="announce" class="sr-only" aria-live="polite"></p>
   <footer>
     <span>Rogue Rust Reference · RogueAssassin</span>
-    <span>Data from <a href="https://carbonmod.gg" rel="noopener">Carbon</a> and <a href="https://rustlas.com" rel="noopener">Rustlas</a>. Item pictures © Facepunch Studios. Not affiliated with any of them.</span>
+    <span>Unofficial fan site. Rust and its item pictures © Facepunch Studios, who do not run or endorse this site.</span>
     <a href="https://github.com/RogueAssassin/Rust-Reference-AutoUpdated" rel="noopener">GitHub</a>
     <span class="build" id="build">v1 · dev</span>
   </footer>

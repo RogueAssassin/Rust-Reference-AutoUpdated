@@ -9,15 +9,18 @@ User=rust-reference
 Group=rust-reference
 EnvironmentFile=-/etc/rust-reference.env
 ExecStart=/opt/rust-reference/bin/node /opt/rust-reference/app/server/update.mjs
-TimeoutStartSec=30min
+# The first download of the game files is about 1 GB.
+TimeoutStartSec=2h
 # The site's folder is the only place this service can write to.
 Environment=SITE_DIR=__DIR__
+Environment=GAME_TOOLS=/opt/rust-reference/gamedata
 # Node.js gives up on an address after 250 ms, which is too short for hosts on another continent.
 Environment=NODE_OPTIONS=--network-family-autoselection-attempt-timeout=3000
 ReadWritePaths=__DIR__
 UMask=0022
 Nice=10
-MemoryMax=1G
+# Reading the game files takes about 1.5 GB for half a minute.
+MemoryMax=3G
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
@@ -27,5 +30,6 @@ ProtectKernelTunables=yes
 ProtectKernelModules=yes
 ProtectControlGroups=yes
 RestrictSUIDSGID=yes
-RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+# AF_NETLINK: .NET lists the network interfaces with it.
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
 CapabilityBoundingSet=
