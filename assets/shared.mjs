@@ -14,6 +14,7 @@ export const RARITIES = { 0: "None", 1: "Common", 2: "Uncommon", 3: "Rare", 4: "
 export const IMAGE_SOURCES = {
   carbon: "https://cdn.carbonmod.gg/items/{shortname}.png",
   facepunch: "https://files.facepunch.com/rust/item/{shortname}_512.png",
+  rustlas: "https://s3.rustlas.com/images/{shortname}.png",
 };
 
 export const categoryName = (n) => ITEM_CATEGORIES[n] ?? `Category ${n}`;
@@ -21,13 +22,16 @@ export const rarityName = (n) => RARITIES[n] ?? `Rarity ${n}`;
 
 /**
  * Resolve the picture for an item shortname. `images` is data/images.json:
- * { fallback: [shortnames only on the Facepunch host], missing: [no picture anywhere] }.
+ * { fallback: [shortnames only on the Facepunch host], missing: [no picture on either host] },
+ * plus `rustlas` (from data/atlas/extra.json) for the few pictures only Rustlas has.
  * Returns null when no picture is known to exist.
  */
 export function imageUrl(shortName, images) {
   if (!shortName) return null;
-  if (images?.missing?.includes(shortName)) return null;
-  const source = images?.fallback?.includes(shortName) ? "facepunch" : "carbon";
+  const source = images?.rustlas?.includes(shortName) ? "rustlas"
+    : images?.missing?.includes(shortName) ? null
+    : images?.fallback?.includes(shortName) ? "facepunch" : "carbon";
+  if (!source) return null;
   return IMAGE_SOURCES[source].replace("{shortname}", encodeURIComponent(shortName));
 }
 
@@ -121,4 +125,76 @@ export function changelogEntry(dataset, at, diff, limit = 100) {
     removed: diff.removed.slice(0, limit),
     changed: diff.changed.slice(0, limit),
   };
+}
+
+/** Carbon's records plus the ones only Rustlas has. Carbon wins as soon as it lists a record too. */
+export function withExtras(dataset, records, extra) {
+  const more = extra?.[dataset];
+  if (!more?.length) return records;
+  const known = new Set(records.map((record) => keyOf(dataset, record)));
+  return [...records, ...more.filter((record) => !known.has(keyOf(dataset, record)))];
+}
+
+/** Facepunch's forced wipe is the first Thursday of the month. `date` is "YYYY-MM-DD". */
+export function isWipeDay(date) {
+  const d = new Date(`${date}T00:00:00Z`);
+  return d.getUTCDay() === 4 && d.getUTCDate() <= 7;
+}
+export function nextWipe(from) {
+  const d = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth(), from.getUTCDate()));
+  while (!isWipeDay(d.toISOString().slice(0, 10))) d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10);
+}
+
+/**
+ * Chance of each item appearing at least once when a container fills, worked out from the game's
+ * loot weights. A category with sub-categories picks one by weight (plus its extra spawns);
+ * one without gives all of its items.
+ * Returns [{ id, chance, min, max, blueprint? }], most likely first.
+ */
+export function lootChances(container) {
+  // Eras are an allow-list; "None" is a normal server, the others are era game modes.
+  const normal = (eras) => !eras?.length || eras.includes("None");
+  const again = (p, times) => 1 - (1 - p) ** times;
+  const roll = (spawn) => {
+    const out = new Map();
+    if (!spawn) return out;
+    const subs = (spawn.SubSpawn ?? []).filter((s) => normal(s.RestrictedEras));
+    if (!subs.length) {
+      for (const g of spawn.Items ?? []) {
+        const min = g.Amount, max = Math.max(g.Amount, g.MaxAmount ?? 0);
+        out.set(`${g.ItemId}${g.IsBp ? "b" : ""}`, { id: g.ItemId, blueprint: g.IsBp || undefined, chance: 1, min, max });
+      }
+      return out;
+    }
+    const total = subs.reduce((sum, s) => sum + s.Weight, 0);
+    if (!total) return out;
+    for (const s of subs) {
+      for (const [key, drop] of roll(s.Category)) {
+        const chance = (s.Weight / total) * again(drop.chance, 1 + (s.ExtraSpawns ?? 0));
+        const seen = out.get(key);
+        out.set(key, seen
+          ? { ...seen, chance: seen.chance + chance, min: Math.min(seen.min, drop.min), max: Math.max(seen.max, drop.max) }
+          : { ...drop, chance });
+      }
+    }
+    return out;
+  };
+  const slots = (container.loot_spawn_slots_json_blob ?? []).filter((slot) => normal(slot.Eras));
+  const rounds = slots.length
+    ? slots.map((slot) => [slot.Definition, slot.NumberToSpawn, slot.Probability])
+    : [[container.loot_spawn_definition_json_blob, container.max_definitions_to_spawn, 1]];
+  const all = new Map();
+  for (const [definition, times, probability] of rounds) {
+    for (const [key, drop] of roll(definition)) {
+      const chance = again(drop.chance * probability, times);
+      const seen = all.get(key);
+      all.set(key, seen
+        ? { ...seen, chance: 1 - (1 - seen.chance) * (1 - chance), min: Math.min(seen.min, drop.min), max: Math.max(seen.max, drop.max) }
+        : { ...drop, chance });
+    }
+  }
+  return [...all.values()].filter((drop) => drop.chance > 0)
+    .map((drop) => ({ ...drop, chance: Math.round(drop.chance * 1e5) / 1e5 }))
+    .sort((a, b) => b.chance - a.chance);
 }

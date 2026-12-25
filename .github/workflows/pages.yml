@@ -31,6 +31,11 @@ jobs:
         # A code push should still deploy if Carbon's API is unreachable.
         continue-on-error: ${{ github.event_name == 'push' }}
         run: node scripts/sync.mjs
+      - name: Add loot, stats and upcoming changes from Rustlas
+        # An extra on top of Carbon's data: an outage there keeps the previous files.
+        continue-on-error: true
+        timeout-minutes: 10
+        run: node scripts/atlas.mjs
       - name: Commit changed metadata
         run: |
           git config user.name "rust-reference-bot"
