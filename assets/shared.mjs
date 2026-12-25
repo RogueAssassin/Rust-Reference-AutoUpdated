@@ -21,7 +21,7 @@ export const rarityName = (n) => RARITIES[n] ?? `Rarity ${n}`;
 
 /**
  * Resolve the picture for an item shortname. `images` is data/images.json:
- * { fallback: [shortnames only on the Facepunch host], missing: [no picture on either host] }.
+ * { fallback: [shortnames only on the Facepunch host], missing: [no picture on either host], own: [of those, the ones in assets/pictures/] }.
  * A self-hosted copy (see server/) adds `local`: { shortname: hash } for the pictures it stores itself.
  * It then never points anywhere else: an item without a local picture has none. It may also set `base` to get full addresses. `small` picks the 128 px version, which only local pictures have.
  * Returns null when no picture is known to exist.
@@ -32,6 +32,7 @@ export function imageUrl(shortName, images, small = false) {
     if (!Object.hasOwn(images.local, shortName)) return null;
     return `${images.base ?? ""}pictures/${encodeURIComponent(shortName)}.${images.local[shortName]}${small ? "-s" : ""}.webp`;
   }
+  if (images?.own?.includes(shortName)) return `assets/pictures/${encodeURIComponent(shortName)}.webp`;
   const source = images?.missing?.includes(shortName) ? null
     : images?.fallback?.includes(shortName) ? "facepunch" : "carbon";
   if (!source) return null;

@@ -5,9 +5,9 @@ For a Linux server with systemd (tested on Ubuntu 24.04), x64 or ARM64. It needs
 ## Install
 
 ```bash
-git clone --depth 1 https://github.com/RogueAssassin/Rust-Reference-AutoUpdated.git /tmp/rust-reference
-sudo /tmp/rust-reference/server/install.sh --domain rust.example.com
-rm -rf /tmp/rust-reference
+git clone --depth 1 https://github.com/RogueAssassin/Rust-Reference-AutoUpdated.git ~/rust-reference &&
+sudo ~/rust-reference/server/install.sh --domain rust.example.com
+rm -rf ~/rust-reference
 ```
 
 The site goes to `/var/www/rust.example.com`, with nginx serving its `public` folder. Use `--dir` for another place. The installer refuses a folder that already holds something else.
@@ -19,7 +19,7 @@ The installer adds nginx if it is missing, leaves existing nginx sites alone, an
 Install with the address your tunnel's other sites use, for example:
 
 ```bash
-sudo /tmp/rust-reference/server/install.sh --domain rust.example.com --listen 127.0.0.1:8081
+sudo ~/rust-reference/server/install.sh --domain rust.example.com --listen 127.0.0.1:8081
 curl -s -H 'Host: rust.example.com' http://127.0.0.1:8081/ | grep '<title>'
 ```
 
@@ -43,7 +43,7 @@ A systemd timer runs `server/update.mjs` every 15 minutes as its own user withou
 1. Checks the Rust server build on Steam and the latest Oxide and Carbon releases (three small requests).
 2. Stops there if nothing is new. When Steam has a new Rust build, it downloads the parts that changed and reads the new data from them: the live game first, test branches on the next run.
 3. Fetches any new pictures, then builds a complete copy of the site in a work folder.
-4. Switches the live site to that copy in one step, only if everything worked. If a source is down, the last good version stays up.
+4. Switches the live site to that copy in one step, only if the copy is complete. A source that is down keeps its last good data. Whatever an interrupted run left behind is cleared at the start of the next one.
 
 The first run publishes the data that came with the code and fetches all item pictures, which takes a few minutes. The next run downloads the game files, about 1 GB; later updates are much smaller. Visitors never load anything from another address, and a content security policy enforces that. An item without a stored picture shows its first letter until a later run gets it.
 

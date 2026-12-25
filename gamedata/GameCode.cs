@@ -29,6 +29,32 @@ sealed class GameCode
         return name is null or "None" ? null : name;
     }
 
+    // ---------- research ----------
+
+    /// <summary>
+    /// Scrap a research table asks for, by item rarity, plus the price for blueprints everyone starts with.
+    /// ResearchTable compares the rarity and then loads the price. Null when that code no longer looks like this.
+    /// </summary>
+    public (Dictionary<int, int> ByRarity, int Default)? ResearchCosts()
+    {
+        var method = module.GetType("ResearchTable")?.Methods.FirstOrDefault(m => m.Name == "ScrapForResearch" && m.Parameters is [{ ParameterType.Name: "ItemDefinition" }]);
+        var standard = module.GetType("ConVar.Server")?.Fields.FirstOrDefault(f => f.Name == "defaultBlueprintResearchCost");
+        if (method?.HasBody != true || standard is null || Initial(standard) is not int starter) return null;
+        var costs = new Dictionary<int, int>();
+        var rarities = new List<int>();
+        foreach (var i in method.Body.Instructions)
+        {
+            if (i.OpCode.Code == Code.Ldfld && i.Operand is FieldReference { Name: "rarity" })
+                rarities.Add(i.Next is { } next && Constant(next, out var rarity) && rarity is int r ? r : 0); // compared with nothing means None (0)
+            else if (rarities.Count > 0 && Constant(i, out var value) && value is int cost && i.Next?.OpCode.Name.StartsWith("stloc") == true)
+            {
+                foreach (var known in rarities) costs[known] = cost;
+                rarities.Clear();
+            }
+        }
+        return Enumerable.Range(0, 5).All(n => costs.GetValueOrDefault(n) > 0) ? (costs, starter) : null;
+    }
+
     // ---------- console ----------
 
     /// <summary>

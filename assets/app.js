@@ -125,6 +125,18 @@ const NICKNAMES = {
 };
 const nicknamesOf = {};
 for (const [name, item] of Object.entries(NICKNAMES)) (nicknamesOf[item] ??= []).push(name);
+/** What players call the containers. The prefab name stays visible below it. */
+const LOOT_NAMES = [
+  [/codelockedhackablecrate_oilrig/, "Locked Crate (Oil Rig)"], [/codelockedhackablecrate_ghostship/, "Locked Crate (Ghost Ship)"], [/hackablecrate/, "Locked Crate"],
+  [/^heli_crate/, "Patrol Helicopter Crate"], [/^bradley_crate/, "Bradley Crate"], [/^supply_drop/, "Supply Drop"], [/crate_elite/, "Elite Crate"],
+  [/crate_normal_2_food/, "Food Crate"], [/crate_normal_2_medical|^crate_medical/, "Medical Crate"], [/crate_normal_2/, "Normal Crate"], [/crate_normal/, "Military Crate"],
+  [/^crate_food|food_cache/, "Food Crate"], [/foodbox/, "Ration Box"], [/^crate_ammunition/, "Ammunition Crate"], [/^crate_fuel/, "Fuel Crate"], [/crate_tools/, "Tool Box"], [/crate_basic/, "Basic Crate"],
+  [/crate_underwater_basic/, "Sunken Crate"], [/crate_underwater_advanced/, "Sunken Chest"], [/^crate_mine/, "Mine Crate"], [/^minecart/, "Minecart"], [/tech_parts/, "Tech Parts Crate"], [/vehicle_parts/, "Vehicle Parts Crate"],
+  [/^oil_barrel/, "Oil Barrel"], [/^diesel_barrel/, "Diesel Barrel"], [/barrel/, "Loot Barrel"], [/^roadsign/, "Road Sign"], [/trash/, "Trash Pile"], [/^satellite_crate/, "Satellite Crate"], [/^stocking_large/, "Large Stocking"], [/^stocking_small/, "Small Stocking"],
+];
+const lootName = (r) => LOOT_NAMES.find(([pattern]) => pattern.test(r.name))?.[1] ?? r.name;
+/** Containers for map makers, deathmatch, the tutorial or tests: not met on an ordinary server. */
+const special = (r) => /\/modding\/|\/dmloot\/|tutorial|test\.prefab/.test(r.path);
 const compact = (value) => value.replace(/[-._' ]/g, "");
 
 const VIEWS = {
@@ -164,15 +176,19 @@ const VIEWS = {
   },
   loot: {
     label: "Loot", help: "What every crate, barrel and stash can drop, and how likely each item is.", noun: "loot containers",
-    title: (r) => r.name,
-    sub: (r) => `${r.drops.length} possible drops`,
-    hitSub: (r) => folderOf(r.path), // several containers share a name
-    hay: (r) => [r.name, r.path, r.id, ...r.drops.flatMap((d) => [d.item, lookup.items.get(d.item)?.DisplayName, ...(nicknamesOf[d.item] ?? [])])],
+    title: lootName,
+    sub: (r) => r.name,
+    hitSub: (r) => `${r.name} · ${folderOf(r.path)}`, // several containers share a name
+    hay: (r) => [lootName(r), r.name, r.path, r.id],
+    // Every word has to fit the container and one of its drops, not words from different drops.
+    parts: (r) => r.drops.map((d) => [d.item, lookup.items.get(d.item)?.DisplayName, ...(nicknamesOf[d.item] ?? [])]),
     filters: [select("show", "Show", [
-      ["", "All containers", () => true],
-      ["crate", "Crates", (r) => /crate/.test(r.name)],
-      ["barrel", "Barrels", (r) => /barrel/.test(r.name)],
-      ["food", "Food", (r) => /food|tree|beehive/.test(r.name)],
+      ["", "Regular containers", (r) => !special(r)],
+      ["all", "All containers", () => true],
+      ["special", "Modding, tutorial and test", special],
+      ["crate", "Crates", (r) => !special(r) && /crate/.test(r.name)],
+      ["barrel", "Barrels", (r) => !special(r) && /barrel/.test(r.name)],
+      ["food", "Food", (r) => !special(r) && /food|tree|beehive/.test(r.name)],
       ["sign", "Road signs", (r) => /roadsign/.test(r.name)],
       ["scrap", "Gives scrap", (r) => r.scrap > 0],
     ])],
@@ -243,7 +259,7 @@ const state = { tab: "home", key: null, ...fresh() };
 let listing = { tab: null, found: [], shown: 0 }; // filtered list and how much of it is on the page
 const listMemory = new Map(); // list hash -> { shown, y, key }: where to put a list back on return
 const lastList = {}; // dataset -> hash of its most recent list, including search and filters
-const search = new WeakMap(); // record -> { title, sub, hay, titleLower }
+const search = new WeakMap(); // record -> { title, sub, texts, titleLower, titleCompact }
 
 function describe(dataset, records) {
   const view = VIEWS[dataset];
@@ -252,7 +268,8 @@ function describe(dataset, records) {
     const title = String(view.title(record) ?? "");
     const sub = String(view.sub(record) ?? "");
     const hay = view.hay(record).filter((v) => v != null).join("\n").toLowerCase();
-    search.set(record, { title, sub, hay, hayCompact: compact(hay), titleLower: title.toLowerCase() });
+    const parts = (view.parts?.(record) ?? []).map((part) => `${hay}\n${part.filter(Boolean).join("\n").toLowerCase()}`);
+    search.set(record, { title, sub, texts: (parts.length ? parts : [hay]).map((text) => ({ hay: text, hayCompact: compact(text) })), titleLower: title.toLowerCase(), titleCompact: compact(title.toLowerCase()) });
   }
   return records;
 }
@@ -265,25 +282,28 @@ function wordTest(token, alone) {
 }
 function matches(dataset, records, { q, filters, sort: chosen }) {
   const view = VIEWS[dataset];
-  const tokens = q.toLowerCase().split(/\s+/).filter(Boolean);
+  const tokens = q.toLowerCase().replace(/sulphur/g, "sulfur").split(/\s+/).filter(Boolean);
   const query = tokens.join(" ");
   const tests = tokens.map((token) => wordTest(token, tokens.length === 1));
-  const joined = compact(query), meant = NICKNAMES[joined];
+  const joined = compact(query), single = joined.replace(/(?<=..[^s])s$/, ""), meant = NICKNAMES[joined] ?? NICKNAMES[single];
   const predicates = view.filters
     .map((filter) => filter.options.find(([value]) => value === (filters[filter.id] ?? ""))?.[2])
     .filter(Boolean);
-  const out = records.filter((record) => predicates.every((test) => test(record)) && ((meant && record.ShortName === meant) || tests.every((test) => test(search.get(record)))));
+  const out = records.filter((record) => predicates.every((test) => test(record)) && ((meant && record.ShortName === meant) || search.get(record).texts.some((text) => tests.every((test) => test(text)))));
   const byName = (a, b) => search.get(a).titleLower.localeCompare(search.get(b).titleLower);
   const sort = chosen === "auto" ? (query ? "match" : "name") : chosen;
   if (sort === "match") {
     const rank = (record) => {
-      const { titleLower } = search.get(record);
-      const key = String(keyOf(dataset, record)).toLowerCase();
+      const { titleLower, titleCompact } = search.get(record);
+      const key = String(keyOf(dataset, record)).toLowerCase(), keyCompact = compact(key);
       if (meant && key === meant) return -1;
-      if (titleLower === query || key === query || compact(titleLower) === joined) return 0;
-      if (titleLower.startsWith(query) || key.startsWith(query)) return 1;
-      if (titleLower.includes(query) || key.includes(query)) return 2;
-      return 3;
+      if (titleLower === query || key === query || titleCompact === joined || titleCompact === single) return 0;
+      // Hidden, internal records come after playable ones that fit as well, but before mere mentions in a description.
+      const last = record.Hidden ? 2 : 0;
+      if (titleLower.startsWith(query) || key.startsWith(query)) return 1 + last;
+      if ([joined, single].some((name) => name && (titleCompact.includes(name) || keyCompact.includes(name)))) return 2 + last;
+      if (tokens.every((token) => titleLower.includes(token) || key.includes(token))) return 3 + last;
+      return 6;
     };
     const ranks = new Map(out.map((record) => [record, rank(record)]));
     // At the same rank, the base item comes before its skins.
@@ -292,12 +312,36 @@ function matches(dataset, records, { q, filters, sort: chosen }) {
     out.sort(byName);
     if (sort === "name-desc") out.reverse();
   }
-  // "Best match" sinks hidden/internal records (e.g. "#barricade…") below playable ones; the sort is stable.
-  if (chosen === "auto") {
-    const sinks = (record) => Number(Boolean(record.Hidden) && !(meant && record.ShortName === meant));
-    out.sort((a, b) => sinks(a) - sinks(b));
-  }
+  // Without a search, hidden records (e.g. "#barricade…") go last; the sort is stable.
+  if (chosen === "auto" && !query) out.sort((a, b) => Number(Boolean(a.Hidden)) - Number(Boolean(b.Hidden)));
   return out;
+}
+
+/** Edits (a letter added, dropped, replaced or two swapped) between two words; gives up beyond the limit. */
+function distance(a, b, limit) {
+  if (Math.abs(a.length - b.length) > limit) return limit + 1;
+  const rows = [Array.from({ length: b.length + 1 }, (_, j) => j)];
+  for (let i = 1; i <= a.length; i++) {
+    rows[i] = [i];
+    for (let j = 1; j <= b.length; j++) {
+      rows[i][j] = Math.min(rows[i - 1][j] + 1, rows[i][j - 1] + 1, rows[i - 1][j - 1] + (a[i - 1] !== b[j - 1]));
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) rows[i][j] = Math.min(rows[i][j], rows[i - 2][j - 2] + 1);
+    }
+  }
+  return rows[a.length][b.length];
+}
+let vocabulary;
+/** For a search without results: the same words with slips corrected to words from item names, or null. */
+function suggestion(q) {
+  vocabulary ??= new Set([...lookup.items.values()].filter((r) => !r.Hidden).flatMap((r) => String(r.DisplayName).toLowerCase().match(/[a-z]{3,}/g) ?? []));
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean).map((word) => {
+    if (vocabulary.has(word) || word.length < 4) return word;
+    const limit = word.length < 7 ? 1 : 2;
+    let best = word, least = limit + 1;
+    for (const known of vocabulary) { const d = distance(word, known, limit); if (d < least) [best, least] = [known, d]; }
+    return best;
+  }).join(" ");
+  return words === q.toLowerCase().trim().replace(/\s+/g, " ") || !matches("items", describe("items", [...lookup.items.values()]), { ...fresh(), q: words }).length ? null : words;
 }
 
 // Search, filters and sort live in the hash ("#items?q=rifle&category=0") so a list can be shared.
@@ -312,7 +356,7 @@ function listHash(tab, { q, filters, sort }) {
 function parseHash() {
   const [path, query = ""] = location.hash.slice(1).replace(/^\/+/, "").split("?"); // tolerate "#/items"
   const [rawTab, ...rest] = path.split("/");
-  const tab = VIEWS[rawTab] || PAGES[rawTab] ? rawTab : !rawTab || rawTab === "home" ? "home" : "missing";
+  const tab = Object.hasOwn(VIEWS, rawTab) || Object.hasOwn(PAGES, rawTab) ? rawTab : !rawTab || rawTab === "home" ? "home" : "missing";
   let key = null;
   try { key = rest.length ? decodeURIComponent(rest.join("/")) || null : null; } catch { /* malformed link: show the list */ }
   const params = new URLSearchParams(query), filters = {};
@@ -383,7 +427,7 @@ function craftingPanel(bp) {
     ["Workbench", bp.WorkbenchLevelRequired ? `Level ${bp.WorkbenchLevelRequired}` : "None"],
     ["Craft time", duration(bp.Time)],
     ["Yields", `×${num(bp.CraftAmount)}`],
-    bp.ScrapRequired > 0 && ["Research", `${num(bp.ScrapRequired)} scrap`],
+    bp.ResearchCost !== undefined && ["Research table", bp.ResearchCost === null ? "Not possible" : `${num(bp.ResearchCost)} scrap`],
     bp.ScrapFromRecycle > 0 && ["Recycles to", `${num(bp.ScrapFromRecycle)} scrap`],
   ].filter(Boolean);
   const notes = [
@@ -462,7 +506,7 @@ function statPanels(stats) {
     condition && panel("Durability", kv([
       ["Maximum", num(condition.max)],
       ["Repairable", yesNo(condition.repairable)],
-      condition.found[1] > 0 && condition.found[1] < 1 && ["Found in loot at", text(`${Math.round(condition.found[0] * 100)}–${Math.round(condition.found[1] * 100)}%`)],
+      condition.found[1] > 0 && condition.found[1] < 1 && ["Condition when looted", text(`${Math.round(condition.found[0] * 100)}–${Math.round(condition.found[1] * 100)}%`)],
     ])),
   ].filter(Boolean).join("");
 }
@@ -473,7 +517,7 @@ const LOOT_NOTE = '<p class="note">Chance of seeing the item at least once per c
 function lootDetail(record) {
   const entity = record.path;
   return recordPage("loot", {
-    title: record.name,
+    title: lootName(record),
     code: record.path,
     actions: copyButton("Copy path", record.path ?? record.name, true) + copyButton("Copy ID", record.id),
     quick: [
@@ -538,7 +582,7 @@ function itemDetail(item, tab, stats, loot) {
     item.ItemMod_Compostable && ["Compost", text(`${item.ItemMod_Compostable.TotalFertilizerProduced} fertilizer · bait value ${item.ItemMod_Compostable.BaitValue}`)],
   ].filter(Boolean);
   const picture = icon(short, "xl", item.DisplayName || short);
-  const foundIn = loot.flatMap((table) => table.drops.filter((d) => d.item === short).map((drop) => ({ table, drop }))).sort((a, b) => b.drop.chance - a.drop.chance);
+  const foundIn = loot.filter((table) => !special(table)).flatMap((table) => table.drops.filter((d) => d.item === short).map((drop) => ({ table, drop }))).sort((a, b) => b.drop.chance - a.drop.chance);
 
   return recordPage(tab, {
     title: item.DisplayName || short,
@@ -580,7 +624,7 @@ function itemDetail(item, tab, stats, loot) {
         ${mods.length ? panel("Item mods", tags(mods)) : ""}`],
       bp && ["crafting", "Crafting", craftingPanel(bp)],
       foundIn.length && ["found", `Found in ${foundIn.length}`, panel("Containers that can drop this", LOOT_NOTE + `<div class="drops">${foundIn.map(({ table, drop }) =>
-        dropRow(link("loot", table.id), "", breakable(table.name), folderOf(table.path), drop, drop.blueprint ? " blueprint" : "")).join("")}</div>`)],
+        dropRow(link("loot", table.id), "", esc(lootName(table)), `${table.name} · ${folderOf(table.path)}`, drop, drop.blueprint ? " blueprint" : "")).join("")}</div>`)],
       usedIn.length && ["used", `Used to craft ${usedIn.length}`, panel(`Items made with ${item.DisplayName || short}`, chipGrid(usedIn))],
       skins.length && ["skins", `Skins ${skins.length}`, panel("Skins", chipGrid(skins))],
       ["json", "JSON", rawPanel(item, [["items.json", "data/current/items.json"], ["API record", `api/v1/items/${encodeURIComponent(short)}.json`]])],
@@ -645,9 +689,10 @@ const message = (title, body, action = "") => `<div class="message"><h2>${esc(ti
 async function renderRecord() {
   const { tab, key } = state;
   const label = VIEWS[tab].label;
-  if (!sets[tab]) show(`${crumbs(tab, key)}<p class="loading">Loading…</p>`, true);
+  // Data that is already here shows at once, without a flash of "Loading…".
+  const waiting = setTimeout(() => { if (state.tab === tab && state.key === key) show(`${crumbs(tab, key)}<p class="loading" role="status">Loading…</p>`, true); }, 120);
   const hasStats = tab === "items" || tab === "blueprints", hasLoot = hasStats || tab === "entities" || tab === "prefabs";
-  const [records, , stats, loot] = await Promise.all([load(tab), core, hasStats ? atlas("stats", {}) : {}, hasLoot ? load("loot").catch(() => []) : []]);
+  const [records, , stats, loot] = await Promise.all([load(tab), core, hasStats ? atlas("stats", {}) : {}, hasLoot ? load("loot").catch(() => []) : []]).finally(() => clearTimeout(waiting));
   if (state.tab !== tab || state.key !== key) return;
   const record = records.find((r) => keyOf(tab, r) === key);
   if (!record && tab === "entities") {
@@ -655,6 +700,8 @@ async function renderRecord() {
     if ((await load("prefabs")).some((r) => r.Path === key)) { location.replace(link("prefabs", key)); return; }
     if (state.tab !== tab || state.key !== key) return;
   }
+  const similar = !record && records.find((r) => String(keyOf(tab, r)).toLowerCase() === key.toLowerCase());
+  if (similar) { location.replace(link(tab, keyOf(tab, similar))); return; }
   if (!record) {
     show(crumbs(tab, "Not found") + message("Record not found", `"${key}" is not in the current ${label.toLowerCase()} data. It may have been removed from the game.`, `<a class="action" href="#${tab}">Browse ${esc(label.toLowerCase())}</a>`));
     document.title = `Not found · ${label} · ${SITE}`;
@@ -766,9 +813,10 @@ function fillList(records, shown = BATCH) {
   listing = { tab, records, found, shown: 0 };
   lastList[tab] = location.hash;
   markNav();
+  const better = !found.length && state.q && ["items", "blueprints", "loot"].includes(tab) ? suggestion(state.q) : null;
   const count = found.length === records.length ? `${num(records.length)} ${name}` : `${num(found.length)} of ${num(records.length)} ${name}`;
   if ($("#count").textContent !== count) $("#count").textContent = count; // status region: don't re-announce the same text
-  $("#results").innerHTML = found.length ? "" : `<div class="message"><h2>No matching ${name}</h2><p>Try fewer words or clear the filters.</p><button type="button" class="action" data-clear>Clear search and filters</button></div>`;
+  $("#results").innerHTML = found.length ? "" : `<div class="message"><h2>No matching ${name}</h2><p>${better ? `Did you mean <a href="${esc(listHash(tab, { ...state, q: better }))}">${esc(better)}</a>?` : "Try fewer words or clear the filters."}</p><button type="button" class="action" data-clear>Clear search and filters</button></div>`;
   addBatch(Math.max(shown, BATCH));
 }
 function addBatch(size = BATCH) {
@@ -819,6 +867,11 @@ async function renderHome() {
       <nav class="counts" aria-label="Browse data">${Object.entries(VIEWS).map(([name, view]) => `<a href="#${name}"><b data-count="${name}">–</b><span>${view.label}</span></a>`).join("")}</nav>
       <div id="latest"></div>
     </section>`);
+  if (state.q) {
+    $("#q").value = state.q;
+    if (restoring) $("#q").focus({ preventScroll: true }); // opens the results as well
+    else renderHits();
+  }
   const [meta, log, ahead, versions] = await Promise.all([fetchJson("data/metadata.json"), fetchJson("data/changelog.json", []), atlas("branches", null), loadVersions(), core]);
   if (state.tab !== "home") return;
   document.querySelectorAll("[data-count]").forEach((el) => {
@@ -861,7 +914,13 @@ async function renderHits() {
   const run = ++hitRun, box = $("#hits"), q = $("#q").value.trim();
   if (!q) { closeHits(); return; }
   let lists;
-  try { [lists] = await Promise.all([Promise.all(SEARCHED.map(load)), core]); } catch (error) {
+  const waiting = setTimeout(() => {
+    if (run !== hitRun || !box.isConnected) return;
+    box.innerHTML = '<p class="note">Searching…</p>';
+    box.hidden = false;
+    $("#announce").textContent = "Searching…";
+  }, 150);
+  try { [lists] = await Promise.all([Promise.all(SEARCHED.map(load)), core]).finally(() => clearTimeout(waiting)); } catch (error) {
     if (run === hitRun && box.isConnected) { box.innerHTML = loadError(error); box.hidden = false; }
     return;
   }
@@ -880,7 +939,9 @@ async function renderHits() {
       return option(link(tab, keyOf(tab, record)), `${short ? icon(short, "sm", title) : ""}<span><b>${mark(title, q)}</b><small>${mark(sub, q)}</small></span>`);
     }).join("")}${found.length > 4 ? option(listHash(tab, query), `View all ${num(found.length)} ${view.label.toLowerCase()}`, "all") : ""}</div>`;
   }).join("");
+  const better = total ? null : suggestion(q);
   box.innerHTML = (groups || `<p class="note">Nothing in items, loot, monuments, entities or console entries matches "${esc(q)}".</p>`)
+    + (better ? option(listHash("items", { ...fresh(), q: better }), `Did you mean "${esc(better)}"?`, "all") : "")
     + option(listHash("prefabs", query), `Search all prefabs for "${esc(q)}"`, "all");
   $("#announce").textContent = total ? `${count(total, "result")}. Use the arrow keys to choose one.` : "No results.";
   box.hidden = false;
@@ -1070,7 +1131,7 @@ async function renderSyncLog() {
     }).join("")}${more > 0 ? `<span class="more">+${num(more)} more</span>` : ""}</div></div>`;
   };
   $("#app").innerHTML = `<div class="page">
-    <div class="page-head"><h1>Sync log</h1><p>What each game update added, removed or modified in the data, newest first. Changed records list the fields that moved.</p></div>
+    <div class="page-head"><h1>Sync log</h1><p>What each game update added, removed or modified in the data, newest first. Changed records list the fields that moved. Until 18 December 2026 the data came from another source with fewer prefabs and console entries, so counts are higher after that date.</p></div>
     ${updateTabs()}
     ${syncGroups(log).map(([at, entries], index) => `
       <details class="change" ${index === 0 ? "open" : ""}>
@@ -1139,7 +1200,8 @@ Item = { ...item fields (Id, ShortName, DisplayName, Description, Stack, Hidden,
 
 // api/v1/blueprints.json → Blueprint[]
 Blueprint = { Item: string, ItemId: number, CraftAmount: number, Time: number,
-  WorkbenchLevelRequired: number, ScrapRequired: number, ScrapFromRecycle: number,
+  WorkbenchLevelRequired: number, ResearchCost?: number | null, // scrap at a research table; null when not possible
+  ScrapRequired: number, ScrapFromRecycle: number, // raw fields; the research table does not use the first
   UserCraftable: boolean, Rarity: number, NeedsSteamDLC: boolean, NeedsSteamItem: boolean,
   RequireUnlockedItem: string | null,
   Ingredients: { ShortName: string, Id: number, Amount: number }[] }
@@ -1236,7 +1298,14 @@ document.addEventListener("input", (event) => {
   clearTimeout(typing);
   typing = setTimeout(() => {
     if (!event.target.isConnected) return;
-    if (state.tab === "home") { renderHits(); return; }
+    if (state.tab === "home") {
+      // Kept in the address, so going back from a result brings the search back.
+      state.q = event.target.value.trim();
+      history.replaceState(null, "", listHash("home", { ...fresh(), q: state.q }));
+      current = location.hash;
+      renderHits();
+      return;
+    }
     state.q = event.target.value.trim();
     applyList();
     current = location.hash;

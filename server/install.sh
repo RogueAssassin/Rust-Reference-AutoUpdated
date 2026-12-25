@@ -33,6 +33,17 @@ SOURCE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 HOME_DIR=/opt/rust-reference
 SETTINGS=/etc/rust-reference.env
 umask 022
+exec 9>/run/rust-reference-install.lock
+flock -n 9 || fail "another install or upgrade is running."
+
+# Runs however this ends: no temporary files stay behind, and updates carry on.
+TEMP="" BUILD="" RESTART=""
+cleanup() {
+  rm -rf "${TEMP:-}" "${BUILD:-}" "$HOME_DIR/app.new" "$HOME_DIR/gamedata.new"
+  if [ -n "$RESTART" ]; then systemctl start rust-reference.timer || true; fi
+}
+trap cleanup EXIT
+rm -rf "$HOME_DIR"/build.* "$HOME_DIR/app.new" "$HOME_DIR/gamedata.new"
 
 # nginx: use what is there, and never fight another web server for the port.
 if ! command -v nginx >/dev/null; then
@@ -51,16 +62,20 @@ mkdir -p "$HOME_DIR/bin" "$DIR"
 chown rust-reference:rust-reference "$DIR"
 chmod 755 "$DIR"
 
-# Node.js: a private copy, so the system's own version is left alone.
-node_ok() { [ -x "$1" ] && [ "$("$1" -p 'Number(process.versions.node.split(".")[0]) >= 22' 2>/dev/null)" = true ]; }
-if ! node_ok "$HOME_DIR/node/bin/node"; then
-  case "$(uname -m)" in x86_64) ARCH=x64 ;; aarch64) ARCH=arm64 ;; *) fail "unsupported processor: $(uname -m)" ;; esac
-  TEMP="$(mktemp -d)"; trap 'rm -rf "$TEMP"' EXIT
-  BASE=https://nodejs.org/dist/latest-v24.x
+# Builds of earlier versions left files here. The user exists for this service only.
+find /tmp -mindepth 1 -maxdepth 1 -user rust-reference -exec rm -rf -- {} +
+
+# Node.js: a private copy, so the system's own version is left alone. Upgrades also bring its security fixes.
+case "$(uname -m)" in x86_64) ARCH=x64 ;; aarch64) ARCH=arm64 ;; *) fail "unsupported processor: $(uname -m)" ;; esac
+TEMP="$(mktemp -d)"
+INSTALLED="$("$HOME_DIR/node/bin/node" -v 2>/dev/null || true)"
+BASE=https://nodejs.org/dist/latest-v24.x
+curl -fsSL --retry 2 "$BASE/SHASUMS256.txt" -o "$TEMP/sums" || [ -n "$INSTALLED" ] || fail "nodejs.org could not be reached."
+touch "$TEMP/sums"
+FILE="$(awk -v end="-linux-$ARCH.tar.xz" 'substr($2, length($2) - length(end) + 1) == end { print $2 }' "$TEMP/sums")"
+[ -n "$FILE$INSTALLED" ] || fail "no Node.js download found for $ARCH."
+if [ -n "$FILE" ] && [ "$FILE" != "node-$INSTALLED-linux-$ARCH.tar.xz" ]; then
   echo "Downloading Node.js 24..."
-  curl -fsSL "$BASE/SHASUMS256.txt" -o "$TEMP/sums"
-  FILE="$(awk -v end="-linux-$ARCH.tar.xz" 'substr($2, length($2) - length(end) + 1) == end { print $2 }' "$TEMP/sums")"
-  [ -n "$FILE" ] || fail "no Node.js download found for $ARCH."
   curl -fsSL "$BASE/$FILE" -o "$TEMP/$FILE"
   (cd "$TEMP" && grep " $FILE\$" sums | sha256sum -c --quiet -) || fail "the Node.js download is damaged."
   mkdir "$TEMP/node" && tar -xJf "$TEMP/$FILE" -C "$TEMP/node" --strip-components=1 --no-same-owner
@@ -73,27 +88,31 @@ ln -sfn "$HOME_DIR/node/bin/node" "$HOME_DIR/bin/node"
 command -v git >/dev/null || fail "git is needed (Debian/Ubuntu: apt install git)."
 TOOLS_VERSION="$(cat "$SOURCE"/gamedata/*.cs "$SOURCE"/gamedata/*.csproj "$SOURCE/gamedata/packages.lock.json" "$SOURCE/gamedata/build.sh" | sha256sum | cut -c1-16)"
 if [ "$(cat "$HOME_DIR/gamedata/version" 2>/dev/null)" != "$TOOLS_VERSION" ]; then
-  BUILD="$(mktemp -d)"; trap 'rm -rf "${TEMP:-}" "${BUILD:-}"' EXIT
+  # In our own folder: .NET also reads settings from the folders above, and anyone can write to /tmp.
+  BUILD="$(mktemp -d "$HOME_DIR/build.XXXXXX")"
+  mkdir "$BUILD/tmp"
   cp "$SOURCE"/gamedata/{*.cs,*.csproj,packages.lock.json,build.sh} "$BUILD/"
   chown -R rust-reference:rust-reference "$BUILD"
   # env -i: the caller's login settings point at folders this user may not open.
-  runuser -u rust-reference -- env -i -C "$BUILD" PATH=/usr/local/bin:/usr/bin:/bin LANG=C.UTF-8 bash "$BUILD/build.sh" "$BUILD/out" || fail "the game file tools could not be built. The installed site is unchanged."
-  rm -rf "$HOME_DIR/gamedata.new" && cp -r "$BUILD/out" "$HOME_DIR/gamedata.new"
+  runuser -u rust-reference -- env -i -C "$BUILD" PATH=/usr/local/bin:/usr/bin:/bin LANG=C.UTF-8 TMPDIR="$BUILD/tmp" bash "$BUILD/build.sh" "$BUILD/out" 9>&- || fail "the game file tools could not be built. The installed site is unchanged."
+  cp -r "$BUILD/out" "$HOME_DIR/gamedata.new"
+  [ -z "$(find "$HOME_DIR/gamedata.new" -type l)" ] || fail "the game file tools contain links."
   chown -R root:root "$HOME_DIR/gamedata.new"
   chmod -R u=rwX,go=rX "$HOME_DIR/gamedata.new"
   chmod 755 "$HOME_DIR/gamedata.new/dotnet/dotnet"
 fi
 
 echo "Installing the site..."
-rm -rf "$HOME_DIR/app.new" && mkdir "$HOME_DIR/app.new"
+mkdir "$HOME_DIR/app.new"
 for path in index.html assets data scripts; do cp -r "$SOURCE/$path" "$HOME_DIR/app.new/"; done
 mkdir "$HOME_DIR/app.new/server"
 cp "$SOURCE"/server/{package.json,package-lock.json,pictures.mjs,update.mjs} "$HOME_DIR/app.new/server/"
 # --ignore-scripts: the picture library ships ready-made, so no downloaded code runs as root.
-(cd "$HOME_DIR/app.new/server" && PATH="$HOME_DIR/node/bin:$PATH" npm ci --omit=dev --ignore-scripts --no-audit --no-fund --silent --cache "$HOME_DIR/app.new/.npm")
+(cd "$HOME_DIR/app.new/server" && NODE_DISABLE_COMPILE_CACHE=1 PATH="$HOME_DIR/node/bin:$PATH" npm ci --omit=dev --ignore-scripts --no-audit --no-fund --silent --cache "$HOME_DIR/app.new/.npm")
 rm -rf "$HOME_DIR/app.new/.npm"
 chmod -R u=rwX,go=rX "$HOME_DIR/app.new"
 # Everything that can fail on download is done: swap the code between two updates.
+if systemctl is-enabled --quiet rust-reference.timer 2>/dev/null; then RESTART=1; fi
 systemctl stop rust-reference.timer rust-reference.service 2>/dev/null || true
 rm -rf "$HOME_DIR/app"
 mv "$HOME_DIR/app.new" "$HOME_DIR/app"
@@ -138,6 +157,14 @@ if [ ! -e "$SITE" ]; then
   systemctl enable nginx >/dev/null 2>&1 || true
   systemctl reload-or-restart nginx
 else
+  # Bring the headers up to date where they still are the ones an earlier version wrote.
+  OLD="object-src 'none'; base-uri 'self'\"" NEW="object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'\""
+  if grep -qF "$OLD" "$SITE" || grep -qF 'add_header Access-Control-Allow-Origin "*";' "$SITE"; then
+    cp "$SITE" "$TEMP/site"
+    # "always": error pages need them too, or a script on another site cannot tell a missing record from an outage. Not for caching: a missing file may appear later.
+    sed -i -e "s/$OLD/$NEW/" -e '/Cache-Control\| always;$/!s/^\(    add_header .*\);$/\1 always;/' "$SITE"
+    if nginx -t >/dev/null 2>&1; then systemctl reload nginx; else cp "$TEMP/site" "$SITE"; echo "Warning: the headers in $SITE were not updated." >&2; fi
+  fi
   echo "Kept the existing $SITE."
 fi
 

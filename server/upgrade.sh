@@ -3,6 +3,7 @@
 # server/install.sh puts this at /opt/rust-reference/bin/upgrade. It takes no arguments on purpose,
 # so it can be allowed in sudoers without allowing anything else.
 set -euo pipefail
+export HOME=/root # not the caller's git settings
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 REPOSITORY=https://github.com/RogueAssassin/Rust-Reference-AutoUpdated.git
 main() {

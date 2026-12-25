@@ -171,7 +171,8 @@ async function refreshImages(images, names, added) {
       if (!first) (second ? fallback : missing).add(name);
     }
   }));
-  return { sources: IMAGE_SOURCES, fallback: [...fallback].sort(), missing: [...missing].sort() };
+  const own = [...missing].filter((name) => existsSync(join(DATA, "..", "assets/pictures", `${name}.webp`)));
+  return { sources: IMAGE_SOURCES, fallback: [...fallback].sort(), missing: [...missing].sort(), own: own.sort() };
 }
 
 // ---------- run ----------
@@ -193,9 +194,13 @@ const diffs = {}, datasets = {}, entries = [], changed = [];
 for (const name of DATASETS) {
   const path = join(CURRENT, `${name}.json`), old = readJson(path, null), text = JSON.stringify(live[name]) + "\n";
   // After switching sources every record looks changed, which says nothing about the game.
-  const diff = old && diffDataset(name, old, live[name]);
+  // A field this site did not read before says nothing about the game either, so it is not reported as a change.
+  const seen = new Set((old ?? []).flatMap(Object.keys)), added = Object.keys(live[name][0]).filter((field) => old?.length && !seen.has(field));
+  const byKey = added.length ? new Map(live[name].map((r) => [keyOf(name, r), r])) : null;
+  const known = byKey ? old.map((r) => ({ ...r, ...Object.fromEntries(added.map((field) => [field, byKey.get(keyOf(name, r))?.[field]])) })) : old;
+  const diff = known && diffDataset(name, known, live[name]);
   if (diff && sameSource) { diffs[name] = diff; entries.push(changelogEntry(name, now, diff)); }
-  if (!old || diff) { changed.push(name); writeFileSync(path, text); }
+  if (!old || diff || added.length) { changed.push(name); writeFileSync(path, text); }
   datasets[name] = {
     count: live[name].length, bytes: Buffer.byteLength(text), sha256: createHash("sha256").update(text).digest("hex"), source: SOURCE,
     changed: changed.includes(name), changed_at: changed.includes(name) ? now : before.datasets?.[name]?.changed_at ?? now,
@@ -215,8 +220,13 @@ compact("timeline", sameSource && Object.keys(diffs).length ? extendTimeline(tim
 
 const branches = readdirSync(snapshots, { withFileTypes: true }).filter((d) => d.isDirectory() && d.name !== "public" && existsSync(join(snapshots, d.name, "build.json"))).map((d) => {
   const other = snapshot(d.name);
+  // A test branch that lost half of something was read wrongly; showing that as removed content would be misleading.
+  if (["items", "entities", "convars", "commands"].some((name) => other[name].length < live[name].length * MAX_SHRINK)) {
+    console.warn(`${d.name} looks incomplete and is left out.`);
+    return null;
+  }
   return { id: other.id, build: other.build, updated: other.updated, changes: compare(live, other, other.updated > live.updated) };
-});
+}).filter(Boolean);
 // Builds in a format that cannot be read yet, such as the ones on Rust's new engine.
 const unreadable = Object.entries(readJson(join(snapshots, "..", "failed.json"), {})).filter(([, f]) => f.unsupported).map(([id]) => id).sort();
 compact("branches", { public: live.build, updated: live.updated, unreadable, branches: branches.sort((a, b) => b.updated.localeCompare(a.updated)) });
@@ -228,6 +238,6 @@ const names = new Set([...live.items.map((item) => item.ShortName), ...upcoming]
 pretty(join(DATA, "images.json"), await refreshImages(known, names, [...names].filter((name) => !oldItems.has(name))));
 
 pretty(join(DATA, "metadata.json"), {
-  schema: 3, updated_at: changed.length ? live.updated : before.updated_at, source: SOURCE, rust_build: live.build, datasets, changed_datasets: changed,
+  schema: 3, updated_at: changed.length ? now : before.updated_at, source: SOURCE, rust_build: live.build, datasets, changed_datasets: changed,
 });
 console.log(`Rust build ${live.build}: ${changed.length ? `updated ${changed.join(", ")}` : "no changes"}. Compared with ${branches.map((b) => b.id).join(", ") || "no other branch"}.`);

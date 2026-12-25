@@ -53,6 +53,8 @@ jobs:
           journalctl -u rust-reference -n 30 --no-pager
           sudo du -sh /var/www/localhost/game/files
           test "$(jq .build /var/www/localhost/game/snapshots/public/build.json)" = "$(curl -fsS http://localhost:8080/data/versions.json | jq -r '.rust[0].build')"
+          curl -fsS http://localhost:8080/data/current/blueprints.json | jq -e '(map(select(.Item.ShortName == "rifle.ak"))[0].ResearchCost > 0) and (map(select(.ResearchCost)) | length > 300)'
+          curl -sI http://localhost:8080/api/v1/items/nope.json | grep -i '^access-control-allow-origin: \*'
           curl -fsS http://localhost:8080/data/metadata.json | jq -e '.rust_build and .datasets.items.count > 1000 and .datasets.prefabs.count > 10000'
           test "$(readlink /var/www/localhost/public)" != "$before" # pictures were still waiting
       - name: Test branches
@@ -75,6 +77,22 @@ jobs:
           sudo sed -i "s#^REPOSITORY=.*#REPOSITORY=file://$PWD#" /opt/rust-reference/bin/upgrade
           sudo /opt/rust-reference/bin/upgrade
           curl -fsS http://localhost:8080/ | grep -q 'assets/app.js?v='
+      - name: Nothing temporary stays behind
+        run: |
+          ls -la /tmp /opt/rust-reference; sudo ls -la /var/www/localhost /var/www/localhost/game
+          test -z "$(sudo find /tmp -mindepth 1 -maxdepth 1 -user rust-reference)"
+          test ! -e /tmp/node-compile-cache
+          test -z "$(find /opt/rust-reference -maxdepth 1 \( -name 'build.*' -o -name '*.new' \))"
+          ! pgrep -u rust-reference -a
+          # Leftovers of a run that was cut off are cleared by the next one, and a damaged file does not stop it.
+          cd /var/www/localhost
+          sudo -u rust-reference mkdir -p work data.old game/next game/listing
+          sudo -u rust-reference touch pictures/.x.webp.tmp state.json.tmp
+          sudo -u rust-reference truncate -s 0 game/failed.json
+          sudo systemctl start rust-reference || { journalctl -u rust-reference -n 60 --no-pager; exit 1; }
+          for path in work data.next data.old public.next game/next game/listing pictures/.x.webp.tmp state.json.tmp; do sudo test ! -e "$path"; done
+          test "$(sudo ls releases | wc -l)" -le 3
+          curl -fsSI http://localhost:8080/ | grep -i "frame-ancestors 'none'"
       - name: Refuse a folder that holds another site
         run: |
           sudo mkdir -p /var/www/taken && echo keep | sudo tee /var/www/taken/index.html

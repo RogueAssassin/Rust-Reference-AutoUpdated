@@ -17,6 +17,8 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false # only the last step may push
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -32,6 +34,8 @@ jobs:
           GAME_TOOLS="$RUNNER_TEMP/tools" node scripts/gamefiles.mjs "$RUNNER_TEMP/game" public
           node scripts/game.mjs "$RUNNER_TEMP/game/snapshots"
       - name: Commit changed metadata
+        env:
+          TOKEN: ${{ github.token }}
         # Preview builds change daily, so new version numbers alone are not worth a commit.
         run: |
           git config user.name "rust-reference-bot"
@@ -39,4 +43,4 @@ jobs:
           git add data/
           git diff --cached --quiet -- . ':!data/versions.json' && exit 0
           git commit -m "data: synchronize Rust metadata"
-          git push
+          git push "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY.git" HEAD:main

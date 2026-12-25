@@ -49,7 +49,7 @@ The **Sync data** workflow on GitHub also runs once a day and commits the data o
 
 ## Item pictures
 
-The server keeps its own WebP copies in 512 and 128 px, so visitors load nothing from other hosts. The originals come from Carbon's CDN, or Facepunch's file host for items Carbon does not have; a local checkout links to those directly. `data/images.json` records which items need the fallback and which have no picture; the server re-checks those every six hours, because pictures of new items can appear later.
+The server keeps its own WebP copies in 512 and 128 px, so visitors load nothing from other hosts. The originals come from Carbon's CDN, or Facepunch's file host for items Carbon does not have; a local checkout links to those directly. New items can take a few weeks to appear on either, so `scripts/client-pictures.mjs` can take their icons from an installed copy of the game into `assets/pictures/`. `data/images.json` records which items need the fallback and which have no picture; the server re-checks those every six hours, because pictures of new items can appear later.
 
 ## Running locally
 

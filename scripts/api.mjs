@@ -29,6 +29,7 @@ export function buildApi({ items, blueprints, images, metadata, generatedAt }) {
   files["api/v1/items/by-id.json"] = Object.fromEntries(items.map((item) => [item.Id, item.ShortName]));
 
   for (const item of items) {
+    if (!/^[a-z0-9_-][a-z0-9._ -]*$/i.test(item.ShortName)) throw new Error("unexpected short name"); // becomes a file name
     files[`api/v1/items/${item.ShortName}.json`] = {
       ...item,
       // The upstream record embeds the whole base item; a reference is enough here.
