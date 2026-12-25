@@ -25,10 +25,12 @@ if [ "${1:-}" = --sign-out ]; then
 fi
 
 mkdir -p "$STEAM"; chmod 700 "$STEAM"
+rm -rf "$STEAM"/check.* # from a sign-in that was cut off
 CHECK="$(mktemp -d "$STEAM/check.XXXXXX")"
 trap 'rm -rf "$CHECK"' EXIT
 echo "Connecting to Steam. Use an account that owns Rust."
 export HOME="$STEAM" DOTNET_ROOT="$HOME_DIR/gamedata/dotnet" DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1
+export TMPDIR="$CHECK" DOTNET_EnableDiagnostics=0 # nothing in /tmp, also when this is cancelled
 "$DOTNET_ROOT/dotnet" "$HOME_DIR/gamedata/downloader/DepotDownloader.dll" -qr -remember-password \
   -app 252490 -depot 252494 -manifest-only -dir "$CHECK/list" 2>&1 | tee "$CHECK/log" || fail "Steam did not accept the sign-in."
 ACCOUNT="$(sed -nE 's/.*login with -username ([A-Za-z0-9_]+) -remember-password.*/\1/p' "$CHECK/log" | tail -n 1)"
