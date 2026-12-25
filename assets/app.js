@@ -1,4 +1,4 @@
-import { DATASETS, categoryName, rarityName, imageUrl, keyOf, usedInIndex } from "./shared.mjs";
+import { DATASETS, categoryName, rarityName, imageUrl, keyOf as sharedKey, nextWipe, usedInIndex, withExtras } from "./shared.mjs";
 
 const $ = (selector) => document.querySelector(selector);
 const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -19,16 +19,42 @@ function fetchJson(path, fallback) {
     throw error;
   }));
 }
-const load = (dataset) => fetchJson(`data/current/${dataset}.json`);
+// data/atlas is an addition from Rustlas: if a file is missing or fails, the site carries on without it.
+const atlas = (name, fallback) => fetchJson(`data/atlas/${name}.json`, fallback).catch(() => fallback);
+const NO_TIMELINE = { start: null, wipe: null, updated: {}, releases: [] };
+const sets = {};
+const LOADERS = {
+  loot: async () => Object.entries(await fetchJson("data/atlas/loot.json")).map(([id, table]) => ({ id, ...table })),
+  monuments: async () => (await fetchJson("data/atlas/monuments.json")).groups.flatMap((g) => g.monuments.map((m) => ({ ...m, group: g.title }))),
+};
+const load = (dataset) => (sets[dataset] ??= (LOADERS[dataset]?.()
+  ?? Promise.all([fetchJson(`data/current/${dataset}.json`), atlas("extra", {})]).then(([records, extra]) => withExtras(dataset, records, extra)))
+  .catch((error) => { delete sets[dataset]; throw error; }));
+const keyOf = (dataset, record) => (LOADERS[dataset] ? record.id : sharedKey(dataset, record));
 
 let images = { fallback: [], missing: [] };
 const lookup = { items: new Map(), blueprints: new Map(), usedIn: new Map(), skins: new Map(), itemByPrefab: new Map() };
+let timeline = NO_TIMELINE;
+const firstSeen = { items: new Map(), entities: new Map(), convars: new Map(), commands: new Map() }; // key -> date
+const recent = {}; // dataset -> { fresh: Set, updated: Set } since the last forced wipe
 
 /** Items and blueprints power the pictures and cross-links on every tab, so load them once. */
 let coreFailed = false;
 const loadCore = async () => {
-  const [items, blueprints, imageMap] = await Promise.all([load("items"), load("blueprints"), fetchJson("data/images.json", images)]);
-  images = imageMap;
+  const [items, blueprints, imageMap, extra, seen] = await Promise.all([load("items"), load("blueprints"), fetchJson("data/images.json", images), atlas("extra", {}), atlas("timeline", NO_TIMELINE)]);
+  images = { ...imageMap, rustlas: extra.images ?? [] };
+  timeline = seen;
+  for (const [name, dates] of Object.entries(firstSeen)) {
+    const fresh = new Set();
+    for (const release of timeline.releases) {
+      for (const row of release[name]) {
+        const key = Array.isArray(row) ? row[1] : row;
+        dates.set(key, release.date);
+        if (release.date >= timeline.wipe) fresh.add(key);
+      }
+    }
+    recent[name] = { fresh, updated: new Set(timeline.updated[name] ?? []) };
+  }
   for (const item of items) {
     lookup.items.set(item.ShortName, item);
     const base = item.RedirectOf?.ShortName;
@@ -51,6 +77,12 @@ const loadError = (error) => `<div class="message" role="alert"><h2>Couldn't loa
 // ---------- dataset definitions ----------
 
 const select = (id, label, options) => ({ id, label, options });
+const isNew = (dataset, record) => Boolean(recent[dataset]?.fresh.has(keyOf(dataset, record)));
+const isUpdated = (dataset, record) => Boolean(recent[dataset]?.updated.has(keyOf(dataset, record)));
+const freshOptions = (dataset) => [
+  ["new", "New since the wipe", (r) => isNew(dataset, r)],
+  ["updated", "Updated since the wipe", (r) => isUpdated(dataset, r)],
+];
 const categoryOptions = (pick) => [
   ["", "Any category", () => true],
   ...[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 13, 16, 17]
@@ -66,7 +98,7 @@ function folderOf(path) {
   if (parts.length > 1 && parts.at(-1) === stem) parts.pop();
   return parts.join("/") || path;
 }
-const prefabView = (label, help) => ({
+const prefabView = (label, help, more = []) => ({
   label, help,
   title: (r) => r.Name,
   sub: (r) => folderOf(r.Path),
@@ -77,6 +109,7 @@ const prefabView = (label, help) => ({
     ["", "All records", () => true],
     ["item", "Linked to an item", (r) => lookup.itemByPrefab.has(r.Path)],
     ["components", "Has components", (r) => r.Components?.length > 0],
+    ...more,
   ])],
 });
 
@@ -90,6 +123,7 @@ const VIEWS = {
     filters: [
       select("show", "Show", [
         ["", "All items", () => true],
+        ...freshOptions("items"),
         ["visible", "Visible", (r) => !r.Hidden],
         ["hidden", "Hidden", (r) => r.Hidden],
         ["craftable", "Craftable", (r) => lookup.blueprints.has(r.ShortName)],
@@ -114,21 +148,49 @@ const VIEWS = {
       select("category", "Category", categoryOptions((r) => r.Item)),
     ],
   },
-  entities: prefabView("Entities", "Spawnable entity prefabs and their components."),
+  loot: {
+    label: "Loot", help: "What every crate, barrel and stash can drop, and how likely each item is.", noun: "loot containers",
+    title: (r) => r.name,
+    sub: (r) => `${r.drops.length} possible drops`,
+    hay: (r) => [r.name, r.path, r.id, ...r.drops.flatMap((d) => [d.item, lookup.items.get(d.item)?.DisplayName])],
+    filters: [select("show", "Show", [
+      ["", "All containers", () => true],
+      ["crate", "Crates", (r) => /crate/.test(r.name)],
+      ["barrel", "Barrels", (r) => /barrel/.test(r.name)],
+      ["food", "Food", (r) => /food|tree|beehive/.test(r.name)],
+      ["sign", "Road signs", (r) => /roadsign/.test(r.name)],
+      ["scrap", "Gives scrap", (r) => r.scrap > 0],
+    ])],
+  },
+  monuments: {
+    label: "Monuments", help: "Tier, size, keycards and services at every monument.",
+    title: (r) => r.name,
+    sub: (r) => r.prefab,
+    hay: (r) => [r.name, r.prefab, r.id, r.type, r.group, ...r.contents],
+    ordered: true, // already grouped with the main monuments first
+    filters: [
+      select("group", "Group", [["", "All monuments", () => true], ...["Main Monuments", "Harbors", "Fishing Villages", "Offshore Monuments", "Underwater Labs", "Road Monuments", "Tiny Monuments", "Desert Military", "Arctic Bases", "Jungle Ruins", "Caves", "Tunnel Entrances"].map((g) => [g.toLowerCase().replace(/ /g, "-"), g, (r) => r.group === g])]),
+      select("has", "Has", [["", "Any contents", () => true], ...[["safe", "Safe zone"], ["green", "Green card"], ["blue", "Blue card"], ["red", "Red card"], ["recycler", "Recycler"], ["research", "Research table"], ["repair", "Repair bench"], ["workbench", "Workbench"], ["shop", "Shop"], ["npc", "NPCs"]].map(([id, label]) => [id, label, (r) => r.contents.some((c) => c.includes(label) || (id === "recycler" && /recyclers/.test(c)))])]),
+    ],
+  },
+  entities: prefabView("Entities", "Spawnable entity prefabs and their components.", [["new", "New since the wipe", (r) => isNew("entities", r)]]),
   prefabs: prefabView("Prefabs", "Every prefab path and ID known to the server."),
   convars: {
     label: "ConVars", help: "Server variables with types, defaults and permissions.",
     title: (r) => r.Name,
-    sub: (r) => `${r.Type ?? "?"} · default ${r.DefaultValue ?? "none"}`,
+    sub: (r) => `${r.Type ? `${r.Type}, ` : ""}default ${r.DefaultValue ?? "none"}`,
     hay: (r) => [r.Name, r.Help, r.Type],
     filters: [
       select("scope", "Scope", [
         ["", "All convars", () => true],
+        ...freshOptions("convars"),
         ["admin", "Server admin", (r) => r.ServerAdmin],
         ["user", "Server user", (r) => r.ServerUser],
         ["saved", "Saved", (r) => r.Saved],
         ["server", "Server side", (r) => r.Serverside],
         ["client", "Client side", (r) => r.Clientside],
+        ["replicated", "Shared with players", (r) => r.Replicated],
+        ["rcon", "RCON only", (r) => r.RconOnly],
         ["help", "Has help text", (r) => r.Help],
       ]),
       select("type", "Type", [
@@ -144,6 +206,7 @@ const VIEWS = {
     hay: (r) => [r.Name, r.Help],
     filters: [select("scope", "Scope", [
       ["", "All commands", () => true],
+      ...freshOptions("commands"),
       ["server", "Server", (r) => r.Server],
       ["client", "Client", (r) => r.Client],
       ["user", "Server user", (r) => r.ServerUser],
@@ -151,7 +214,8 @@ const VIEWS = {
     ])],
   },
 };
-const PAGES = { changes: "Changes", api: "API" };
+const PAGES = { changes: "Updates", upcoming: "Coming next", synclog: "Sync log", api: "API" };
+const UPDATE_PAGES = ["changes", "upcoming", "synclog"];
 const SORTS = [["auto", "Best match"], ["name", "Name A–Z"], ["name-desc", "Name Z–A"]];
 
 // ---------- state & search ----------
@@ -199,7 +263,7 @@ function matches(dataset, records, { q, filters, sort: chosen }) {
     const ranks = new Map(out.map((record) => [record, rank(record)]));
     // At the same rank, the base item comes before its skins.
     out.sort((a, b) => ranks.get(a) - ranks.get(b) || Number(Boolean(a.RedirectOf)) - Number(Boolean(b.RedirectOf)) || byName(a, b));
-  } else {
+  } else if (!(chosen === "auto" && view.ordered)) {
     out.sort(byName);
     if (sort === "name-desc") out.reverse();
   }
@@ -271,6 +335,8 @@ const chipGrid = (shortNames) => `<div class="chips">${shortNames.map((name) => 
 // Let long paths wrap after a slash (or a dot in long file names) rather than mid-word.
 const pathText = (path) => `<span class="path">${esc(path).replace(/([/.])/g, "$1<wbr>")}</span>`;
 // Identifiers in headings ("barricade.sandbags.three.quarter") may wrap after . _ / instead of mid-word.
+const percent = (chance) => { const p = chance * 100; return p >= 99.95 ? "100%" : p >= 10 ? `${Math.round(p)}%` : p >= 0.1 ? `${p.toFixed(1)}%` : "<0.1%"; };
+const amount = ({ min, max }) => (max > min ? `${num(min)}–${num(max)}` : num(min));
 const breakable = (value) => esc(value).replace(/([._/])/g, "$1<wbr>");
 function prefabLink(path) {
   return `<a href="${link("entities", path)}">${pathText(path)}</a>`;
@@ -348,7 +414,83 @@ function selectSubtab(button, focus = false) {
   if (focus) button.focus();
 }
 
-function itemDetail(item, tab) {
+// Index in the game's damage list -> what players call it.
+const PROTECTION = [[9, "Projectile"], [10, "Melee"], [14, "Bite"], [17, "Radiation"], [18, "Cold"], [16, "Explosion"], [21, "Arrow"], [20, "Electric shock"], [12, "Fall"]];
+const EFFECTS = ["Calories", "Hydration", "Heart rate", "Poison", "Radiation", "Bleeding", "Health", "Health over time"];
+const signed = (n) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${num(Math.abs(n))}`;
+const meter = (share) => `<span class="meter" aria-hidden="true"><i style="width:${Math.max(1, Math.min(100, share * 100)).toFixed(1)}%"></i></span>`;
+
+function statPanels(stats) {
+  if (!stats) return "";
+  const { condition, protection, effects } = stats;
+  const guard = protection ? PROTECTION.filter(([i]) => protection[i]) : [];
+  return [
+    guard.length && panel("Protection", `<div class="bars">${guard.map(([i, label]) => `<div><span>${label}</span>${meter(protection[i])}<b>${Math.round(protection[i] * 100)}%</b></div>`).join("")}</div>`),
+    effects?.length && panel("When used", kv(effects.map((e) => [EFFECTS[e.type] ?? `Effect ${e.type}`, text(`${signed(e.amount)}${e.time ? ` over ${duration(e.time)}` : ""}`)]))),
+    condition && panel("Durability", kv([
+      ["Maximum", num(condition.max)],
+      ["Repairable", yesNo(condition.repairable)],
+      condition.found[1] > 0 && condition.found[1] < 1 && ["Found in loot at", text(`${Math.round(condition.found[0] * 100)}–${Math.round(condition.found[1] * 100)}%`)],
+    ])),
+  ].filter(Boolean).join("");
+}
+
+const dropRow = (href, picture, title, code, drop, extra = "") => `<a class="drop" href="${href}">${picture}<span class="drop-name"><b>${title}</b><small>${esc(code)}</small></span><span class="drop-amount">×${amount(drop)}${extra}</span>${meter(drop.chance)}<b class="drop-chance">${percent(drop.chance)}</b></a>`;
+const LOOT_NOTE = '<p class="note">Chance of seeing the item at least once per container, worked out from the game\'s loot weights. Servers with loot plugins will differ.</p>';
+
+function lootDetail(record) {
+  const entity = record.path;
+  return recordPage("loot", {
+    title: record.name,
+    code: record.id,
+    actions: copyButton("Copy path", record.path ?? record.name, true) + copyButton("Copy ID", record.id),
+    quick: [
+      ["Possible drops", num(record.drops.length)],
+      ["Scrap", record.scrap ? num(record.scrap) : "None"],
+      record.refresh && ["Refills every", text(`${duration(record.refresh[0])} to ${duration(record.refresh[1])}`)],
+      entity && ["Entity", `<a href="${link("entities", entity)}">Open</a>`],
+    ],
+    sections: [
+      ["drops", `Drops ${record.drops.length}`, panel("Drops", (record.drops.length ? LOOT_NOTE : '<p class="note">This container has no random loot of its own.</p>') + `<div class="drops">${record.drops.map((d) => {
+        const item = lookup.items.get(d.item);
+        return dropRow(link("items", d.item), icon(d.item, "sm", item?.DisplayName), esc(item?.DisplayName ?? d.item), d.item, d, d.blueprint ? " blueprint" : "");
+      }).join("")}</div>`)],
+      ["json", "JSON", rawPanel(record, [["loot.json", "data/atlas/loot.json"]])],
+    ],
+  });
+}
+
+const CONTENT_TONES = { "Low radiation": "warn", "Medium radiation": "warn", "High radiation": "warn", "Safe zone": "ok", "Green card": "ok", "Blue card": "info", "Red card": "bad" };
+const contentPill = (label) => pill([label, CONTENT_TONES[label] ?? ""]);
+function monumentDetail(record) {
+  return recordPage("monuments", {
+    title: record.name,
+    code: record.prefab,
+    pills: [[record.type], ...(record.tier ? [[record.tier]] : [])],
+    actions: copyButton("Copy prefab name", record.prefab, true) + copyButton("Copy ID", record.id),
+    quick: [
+      ["Prefab ID", text(record.id), record.id],
+      ["Type", text(record.type)],
+      record.tier && ["Tier", text(record.tier)],
+      record.size && ["Size", text(record.size.replace(" x ", " × "))],
+      ["Group", text(record.group)],
+    ],
+    sections: [
+      ["overview", "Overview", panel("What's there", record.contents.length ? `<div class="pills">${record.contents.map(contentPill).join("")}</div>` : '<p class="note">Nothing listed for this one.</p>')
+        + '<p class="note">Monument details are a snapshot of the 18 December 2026 build and do not update with each sync.</p>'],
+      ["json", "JSON", rawPanel(record, [["monuments.json", "data/atlas/monuments.json"]])],
+    ],
+  });
+}
+const sourceRow = (record) => record.Source === "rustlas" && ["Source", '<a href="https://rustlas.com" rel="noopener">Rustlas</a>'];
+const seenRow = (dataset, record) => {
+  if (!timeline.start) return null;
+  const date = firstSeen[dataset]?.get(keyOf(dataset, record));
+  return ["First seen", date ? text(plainDay(date)) : `<i>before ${esc(shortDay(timeline.start))} ${timeline.start.slice(0, 4)}</i>`];
+};
+const freshPill = (dataset, record) => (isNew(dataset, record) ? ["New", "new"] : isUpdated(dataset, record) ? ["Updated", "info"] : null);
+
+function itemDetail(item, tab, stats, loot) {
   const short = item.ShortName;
   const bp = lookup.blueprints.get(short);
   const usedIn = lookup.usedIn.get(short) ?? [];
@@ -365,6 +507,7 @@ function itemDetail(item, tab) {
     item.ItemMod_Compostable && ["Compost", text(`${item.ItemMod_Compostable.TotalFertilizerProduced} fertilizer · bait value ${item.ItemMod_Compostable.BaitValue}`)],
   ].filter(Boolean);
   const picture = icon(short, "xl", item.DisplayName || short);
+  const foundIn = loot.flatMap((table) => table.drops.filter((d) => d.item === short).map((drop) => ({ table, drop }))).sort((a, b) => b.drop.chance - a.drop.chance);
 
   return recordPage(tab, {
     title: item.DisplayName || short,
@@ -372,6 +515,7 @@ function itemDetail(item, tab) {
     image: url ? `<a class="ident-image" href="${esc(url)}" target="_blank" rel="noopener" aria-label="Open full-size picture (new tab)">${picture}</a>` : `<span class="ident-image">${picture}</span>`,
     description: item.Description,
     pills: [
+      freshPill("items", item),
       item.Rarity ? [rarityName(item.Rarity), `rarity-${item.Rarity}`] : null,
       [categoryName(item.Category)],
       item.Hidden ? ["Hidden", "warn"] : null,
@@ -386,11 +530,16 @@ function itemDetail(item, tab) {
       ["Category", text(categoryName(item.Category))],
       ["Rarity", text(rarityName(item.Rarity))],
       ["Craftable", yesNo(bp?.UserCraftable)],
+      seenRow("items", item),
+      sourceRow(item),
     ],
     open: tab === "blueprints" ? "crafting" : "overview",
     sections: [
       ["overview", "Overview", `
+        ${statPanels(stats)}
         ${panel("General", kv([
+          stats?.era && ["Era", text(stats.era)],
+          stats?.slots && ["Storage slots", num(stats.slots)],
           ["Flags", text(item.Flags)],
           ["Hidden", yesNo(item.Hidden)],
           item.RedirectOf && ["Skin of", `<a href="${link("items", item.RedirectOf.ShortName)}">${esc(item.RedirectOf.DisplayName)}</a>`],
@@ -400,6 +549,8 @@ function itemDetail(item, tab) {
         ${behaviour.length ? panel("Behaviour", kv(behaviour)) : ""}
         ${mods.length ? panel("Item mods", tags(mods)) : ""}`],
       bp && ["crafting", "Crafting", craftingPanel(bp)],
+      foundIn.length && ["found", `Found in ${foundIn.length}`, panel("Containers that can drop this", LOOT_NOTE + `<div class="drops">${foundIn.map(({ table, drop }) =>
+        dropRow(link("loot", table.id), "", breakable(table.name), folderOf(table.path), drop, drop.blueprint ? " blueprint" : "")).join("")}</div>`)],
       usedIn.length && ["used", `Used to craft ${usedIn.length}`, panel(`Items made with ${item.DisplayName || short}`, chipGrid(usedIn))],
       skins.length && ["skins", `Skins ${skins.length}`, panel("Skins", chipGrid(skins))],
       ["json", "JSON", rawPanel(item, [["items.json", "data/current/items.json"], ["API record", `api/v1/items/${encodeURIComponent(short)}.json`]])],
@@ -407,18 +558,23 @@ function itemDetail(item, tab) {
   });
 }
 
-function prefabDetail(record, tab) {
+function prefabDetail(record, tab, loot) {
+  const table = loot.find((t) => t.id === String(record.ID));
   const item = lookup.itemByPrefab.get(record.Path);
   const components = record.Components ?? [];
   return recordPage(tab, {
     title: record.Name,
     code: String(record.ID),
+    pills: [tab === "entities" ? freshPill("entities", record) : null].filter(Boolean),
     image: item ? `<span class="ident-image">${icon(item.ShortName, "xl")}</span>` : null,
     actions: copyButton("Copy path", record.Path, true) + copyButton("Copy ID", record.ID) + copyButton("Copy name", record.Name),
     quick: [
       ["Prefab ID", text(record.ID), record.ID],
       record.Type && ["Type", text(record.Type)],
       ["Components", num(components.length)],
+      table && ["Loot", `<a href="${link("loot", table.id)}">${num(table.drops.length)} possible drops</a>`],
+      tab === "entities" && seenRow("entities", record),
+      sourceRow(record),
       ["Item", item ? `<a href="${link("items", item.ShortName)}">${esc(item.DisplayName || item.ShortName)}</a>` : "None"],
     ],
     sections: [
@@ -434,17 +590,18 @@ function prefabDetail(record, tab) {
 function consoleDetail(record, tab) {
   const isConvar = tab === "convars";
   const flags = isConvar
-    ? [["Server admin", record.ServerAdmin], ["Server user", record.ServerUser], ["Saved", record.Saved], ["Server side", record.Serverside], ["Client side", record.Clientside]]
+    ? [["Server admin", record.ServerAdmin], ["Server user", record.ServerUser], ["Saved", record.Saved], ["Server side", record.Serverside], ["Client side", record.Clientside], ...(record.Source ? [["Shared with players", record.Replicated], ["RCON only", record.RconOnly]] : [])]
     : [["Server", record.Server], ["Client", record.Client], ["Server user", record.ServerUser]];
   const withValue = `${record.Name} ${record.DefaultValue ?? ""}`.trim();
   return recordPage(tab, {
     title: record.Name,
     mono: true,
+    pills: [freshPill(tab, record)].filter(Boolean),
     actions: copyButton(isConvar ? "Copy convar" : "Copy command", record.Name, true)
       + (isConvar && record.DefaultValue != null ? copyButton("Copy with default", withValue) : ""),
-    quick: isConvar
-      ? [["Type", text(record.Type ?? "unknown")], ["Default", record.DefaultValue == null || record.DefaultValue === "" ? "<i>none</i>" : text(record.DefaultValue), record.DefaultValue || null]]
-      : [["Type", "Console command"]],
+    quick: [...(isConvar
+      ? [record.Type && ["Type", text(record.Type)], ["Default", record.DefaultValue == null || record.DefaultValue === "" ? "<i>none</i>" : text(record.DefaultValue), record.DefaultValue || null]]
+      : [["Type", "Console command"]]), seenRow(tab, record), sourceRow(record)],
     sections: [
       ["overview", "Overview", `
         ${panel("Description", `<p class="prose">${record.Help ? esc(record.Help) : "No help text is provided for this one."}</p>`)}
@@ -459,8 +616,9 @@ const message = (title, body, action = "") => `<div class="message"><h2>${esc(ti
 async function renderRecord() {
   const { tab, key } = state;
   const label = VIEWS[tab].label;
-  if (!cache[`data/current/${tab}.json`]) show(`${crumbs(tab, key)}<p class="loading">Loading…</p>`, true);
-  const [records] = await Promise.all([load(tab), core]);
+  if (!sets[tab]) show(`${crumbs(tab, key)}<p class="loading">Loading…</p>`, true);
+  const hasStats = tab === "items" || tab === "blueprints", hasLoot = hasStats || tab === "entities" || tab === "prefabs";
+  const [records, , stats, loot] = await Promise.all([load(tab), core, hasStats ? atlas("stats", {}) : {}, hasLoot ? load("loot").catch(() => []) : []]);
   if (state.tab !== tab || state.key !== key) return;
   const record = records.find((r) => keyOf(tab, r) === key);
   if (!record && tab === "entities") {
@@ -475,9 +633,11 @@ async function renderRecord() {
     return;
   }
   describe(tab, [record]);
-  show(tab === "items" ? itemDetail(record, tab)
-    : tab === "blueprints" ? itemDetail(lookup.items.get(key) ?? record.Item, tab)
-    : tab === "entities" || tab === "prefabs" ? prefabDetail(record, tab)
+  show(tab === "items" ? itemDetail(record, tab, stats[key], loot)
+    : tab === "blueprints" ? itemDetail(lookup.items.get(key) ?? record.Item, tab, stats[key], loot)
+    : tab === "loot" ? lootDetail(record)
+    : tab === "monuments" ? monumentDetail(record)
+    : tab === "entities" || tab === "prefabs" ? prefabDetail(record, tab, loot)
     : consoleDetail(record, tab));
   document.title = `${search.get(record).title} · ${SITE}`;
   // The heading takes focus, so keyboard and screen-reader users start at the record.
@@ -495,27 +655,37 @@ const CARDS = {
   items: (r) => ({ code: r.ShortName, line: r.Description, pills: [...(r.Rarity ? [[rarityName(r.Rarity), `rarity-${r.Rarity}`]] : []), [categoryName(r.Category)], ...(r.Hidden ? [["Hidden", "warn"]] : [])] }),
   blueprints: (r) => ({ code: r.Item.ShortName, line: r.Ingredients.map((g) => `${num(g.Amount)} ${g.Item.DisplayName}`).join(", "), pills: [[shortTime(r)]] }),
   entities: (r) => ({ code: r.ID, path: folderOf(r.Path), pills: describePrefab(r) }),
+  loot: (r) => ({
+    code: folderOf(r.path), strip: r.drops.slice(0, 7).map((d) => d.item),
+    pills: [[r.drops.length === 1 ? "1 drop" : `${num(r.drops.length)} drops`], ...(r.scrap ? [[`${num(r.scrap)} scrap`]] : [])],
+  }),
   prefabs: (r) => ({ code: r.ID, path: folderOf(r.Path), pills: describePrefab(r) }),
 };
 const COLUMNS = {
+  monuments: ["Monument", "What's there", "Type", "Size"],
   convars: ["ConVar", "Description", "Type", "Default"],
   commands: ["Command", "Description", "Runs on"],
 };
 function entry(tab, record) {
   const key = keyOf(tab, record), { title } = search.get(record), view = VIEWS[tab];
   const open = `href="${link(tab, key)}" data-key="${esc(key)}" tabindex="-1"`;
+  const badge = VIEWS[tab].filters[0].options.some(([id]) => id === "new") || tab === "entities" ? freshPill(tab, record) : null;
+  if (tab === "monuments") {
+    return `<a class="entry line" ${open}><span class="who"><b class="plain">${esc(title)}</b><code>${breakable(record.prefab)}</code></span><span class="pills">${record.contents.map(contentPill).join("")}</span><span class="type">${esc(record.type)}${record.tier ? `<small>${esc(record.tier)}</small>` : ""}</span><span class="value">${esc((record.size ?? "—").replace(" x ", " × "))}</span></a>`;
+  }
   if (COLUMNS[tab]) {
     const cells = tab === "convars"
       ? `<span class="type">${esc(record.Type ?? "")}</span><span class="value"><code>${record.DefaultValue == null || record.DefaultValue === "" ? "—" : esc(record.DefaultValue)}</code></span>`
       : `<span class="type">${[record.Server && "Server", record.Client && "Client"].filter(Boolean).join(", ") || "—"}</span>`;
-    return `<a class="entry line" ${open}><b>${breakable(title)}</b><span class="help">${esc(record.Help ?? "")}</span>${cells}</a>`;
+    return `<a class="entry line" ${open}><b>${breakable(title)}${badge ? pill(badge) : ""}</b><span class="help">${esc(record.Help ?? "")}</span>${cells}</a>`;
   }
-  const { code, line, path, pills } = CARDS[tab](record);
-  const picture = view.icon(record);
+  const { code, line, path, strip, pills } = CARDS[tab](record);
+  const picture = view.icon?.(record);
   return `<a class="entry card" ${open} title="${esc(view.tooltip?.(record) ?? title)}">
     ${picture || view.picture ? icon(picture ?? null, "", title) : ""}
     <span class="card-text"><code>${esc(code)}</code><b>${breakable(title)}</b>${path ? `<small class="folder"><bdi>${esc(path)}</bdi></small>` : ""}${line ? `<small class="line-text">${esc(line)}</small>` : ""}
-    <span class="pills">${pills.map(pill).join("")}</span></span></a>`;
+    ${strip?.length ? `<span class="strip" aria-hidden="true">${strip.map((name) => icon(name, "sm")).join("")}</span>` : ""}
+    <span class="pills">${[badge, ...pills].filter(Boolean).map(pill).join("")}</span></span></a>`;
 }
 
 function filterBar(tab) {
@@ -526,7 +696,7 @@ function filterBar(tab) {
 }
 
 async function renderList() {
-  const { tab } = state, view = VIEWS[tab], name = view.label.toLowerCase();
+  const { tab } = state, view = VIEWS[tab], name = view.noun ?? view.label.toLowerCase();
   const table = COLUMNS[tab];
   show(`
     <div class="list-head"><h1>${view.label}</h1><p id="recent">${esc(view.help)}</p></div>
@@ -543,11 +713,14 @@ async function renderList() {
   if (state.tab !== tab || state.key != null) return;
   $("#app").removeAttribute("aria-busy");
   describe(tab, records);
-  const latest = log.find((e) => e.dataset === tab);
-  if (latest) {
+  const latest = log.find((e) => e.dataset === tab), since = recent[tab];
+  if (timeline.wipe && since?.fresh.size) {
+    const some = (id, size, word) => size && `<a href="#${tab}?${VIEWS[tab].filters[0].id}=${id}">${num(size)} ${word}</a>`;
+    $("#recent").innerHTML = `${[some("new", since.fresh.size, "new"), some("updated", since.updated.size, "updated")].filter(Boolean).join(", ")} since the ${esc(shortDay(timeline.wipe))} wipe`;
+  } else if (latest) {
     const { added, changed, removed } = latest.totals;
     const parts = [added && `${num(added)} new`, changed && `${num(changed)} updated`, removed && `${num(removed)} removed`].filter(Boolean);
-    $("#recent").innerHTML = `<a href="#changes">${parts.join(", ")} on ${esc(day(latest.at))}</a>`;
+    $("#recent").innerHTML = `<a href="#synclog">${parts.join(", ")} on ${esc(day(latest.at))}</a>`;
   }
   const memory = listMemory.get(location.hash);
   fillList(records, memory?.shown);
@@ -559,7 +732,7 @@ async function renderList() {
 }
 
 function fillList(records, shown = BATCH) {
-  const { tab } = state, name = VIEWS[tab].label.toLowerCase();
+  const { tab } = state, name = VIEWS[tab].noun ?? VIEWS[tab].label.toLowerCase();
   const found = matches(tab, records, state);
   listing = { tab, records, found, shown: 0 };
   lastList[tab] = location.hash;
@@ -600,7 +773,7 @@ function applyList() {
 
 // ---------- home & search everywhere ----------
 
-const SEARCHED = ["items", "entities", "convars", "commands"]; // blueprints repeat items; prefabs get their own link
+const SEARCHED = ["items", "monuments", "loot", "entities", "convars", "commands"]; // blueprints repeat items; prefabs get their own link
 const SEARCH_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg>';
 
 function syncGroups(log) {
@@ -615,35 +788,55 @@ async function renderHome() {
   show(`
     <section class="home">
       <h1>Rust, looked up.</h1>
-      <p>Shortnames, IDs, recipes, prefab paths and console variables for server owners and plugin developers.</p>
+      <p>Items, loot odds, monuments, prefab paths and console variables for server owners and plugin developers.</p>
       <div class="finder">
-        <label class="search">${SEARCH_ICON}<input id="q" type="search" role="combobox" aria-expanded="false" aria-controls="hits" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Search items, prefabs, convars…" aria-label="Search everything"><kbd aria-hidden="true">/</kbd></label>
+        <label class="search">${SEARCH_ICON}<input id="q" type="search" role="combobox" aria-expanded="false" aria-controls="hits" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Search items, loot, convars…" aria-label="Search everything"><kbd aria-hidden="true">/</kbd></label>
         <div id="hits" class="hits" role="listbox" aria-label="Search results" hidden></div>
       </div>
       <nav class="counts" aria-label="Browse data">${Object.entries(VIEWS).map(([name, view]) => `<a href="#${name}"><b data-count="${name}">–</b><span>${view.label}</span></a>`).join("")}</nav>
       <div id="latest"></div>
     </section>`);
-  const [meta, log] = await Promise.all([fetchJson("data/metadata.json"), fetchJson("data/changelog.json", []), core]);
+  const [meta, log, extra, ahead] = await Promise.all([fetchJson("data/metadata.json"), fetchJson("data/changelog.json", []), atlas("extra", {}), atlas("branches", null), core]);
   if (state.tab !== "home") return;
-  document.querySelectorAll("[data-count]").forEach((el) => { el.textContent = num(meta.datasets[el.dataset.count].count); });
+  document.querySelectorAll("[data-count]").forEach((el) => {
+    const { count: name } = el.dataset;
+    if (LOADERS[name]) load(name).then((records) => { el.textContent = num(records.length); }, () => {});
+    else el.textContent = num(meta.datasets[name].count + (extra[name]?.length ?? 0));
+  });
+  if (timeline.wipe) { renderHomeUpdates(ahead); return; }
   const [latest] = syncGroups(log);
   if (!latest) return;
   const [at, entries] = latest;
   const fresh = (entries.find((e) => e.dataset === "items")?.added ?? []).filter((name) => lookup.items.has(name)).slice(0, 6);
   $("#latest").innerHTML = `
     <section class="latest">
-      <div class="latest-head"><h2>Latest changes</h2><span>${esc(day(at))}</span><a href="#changes">All changes</a></div>
+      <div class="latest-head"><h2>Latest changes</h2><span>${esc(day(at))}</span><a href="#synclog">All changes</a></div>
       <ul>${entries.map((e) => `<li><a href="#${e.dataset}">${VIEWS[e.dataset].label}</a>${deltas(e.totals)}</li>`).join("")}</ul>
       ${fresh.length ? `<h3>New items</h3>${chipGrid(fresh)}` : ""}
     </section>`;
+}
+
+/** What the last forced wipe brought, when the next one is, and what the test branches hold. */
+function renderHomeUpdates(ahead) {
+  const releases = timeline.releases.filter((r) => r.date >= timeline.wipe);
+  const items = releases.flatMap((r) => r.items);
+  const next = nextWipe(new Date());
+  const coming = ahead ? comingBranches(ahead).filter((b) => changeCount(b.changes)) : [];
+  $("#latest").innerHTML = `
+    <div class="tiles">
+      <a class="tile" href="#changes"><small>Since the ${esc(shortDay(timeline.wipe))} wipe</small><b>${num(releases.reduce((sum, r) => sum + additions(r), 0))} additions</b><span>${num(items.length)} items, ${num(releases.reduce((sum, r) => sum + r.convars.length + r.commands.length, 0))} console entries</span></a>
+      <a class="tile" href="#changes"><small>Next forced wipe</small><b>${esc(plainDay(next))}</b><span>${esc(until(next))}</span></a>
+      <a class="tile" href="#upcoming"><small>Coming next</small><b>${coming.length ? `${num(Math.max(...coming.map((b) => changeCount(b.changes))))} changes` : "Nothing new yet"}</b><span>${coming.length ? `on ${esc(coming[0].id)}${coming.length > 1 ? ` and ${num(coming.length - 1)} more` : ""}` : "Test branches match the live game"}</span></a>
+    </div>
+    ${items.length ? `<section class="latest"><div class="latest-head"><h2>New items</h2><span>since ${esc(shortDay(timeline.wipe))}</span><a href="#items?show=new">All new items</a></div>${chipGrid(items.slice(0, 12))}</section>` : ""}`;
 }
 
 let hitRun = 0;
 async function renderHits() {
   const run = ++hitRun, box = $("#hits"), q = $("#q").value.trim();
   if (!q) { closeHits(); return; }
-  let sets;
-  try { [sets] = await Promise.all([Promise.all(SEARCHED.map(load)), core]); } catch (error) {
+  let lists;
+  try { [lists] = await Promise.all([Promise.all(SEARCHED.map(load)), core]); } catch (error) {
     if (run === hitRun && box.isConnected) { box.innerHTML = loadError(error); box.hidden = false; }
     return;
   }
@@ -652,7 +845,7 @@ async function renderHits() {
   const option = (href, html, css = "") => `<a role="option" aria-selected="false" id="hit-${n++}" tabindex="-1" class="hit ${css}" href="${esc(href)}">${html}</a>`;
   const query = { ...fresh(), q };
   const groups = SEARCHED.map((tab, i) => {
-    const found = matches(tab, describe(tab, sets[i]), query);
+    const found = matches(tab, describe(tab, lists[i]), query);
     if (!found.length) return "";
     const view = VIEWS[tab];
     return `<div role="group" aria-label="${view.label}"><div class="hit-head" aria-hidden="true">${view.label}</div>${found.slice(0, 4).map((record) => {
@@ -660,7 +853,7 @@ async function renderHits() {
       return option(link(tab, keyOf(tab, record)), `${short ? icon(short, "sm", title) : ""}<span><b>${mark(title, q)}</b><small>${mark(sub, q)}</small></span>`);
     }).join("")}${found.length > 4 ? option(listHash(tab, query), `View all ${num(found.length)} ${view.label.toLowerCase()}`, "all") : ""}</div>`;
   }).join("");
-  box.innerHTML = (groups || `<p class="note">Nothing in items, entities, convars or commands matches "${esc(q)}".</p>`)
+  box.innerHTML = (groups || `<p class="note">Nothing in items, loot, monuments, entities or console entries matches "${esc(q)}".</p>`)
     + option(listHash("prefabs", query), `Search all prefabs for "${esc(q)}"`, "all");
   box.hidden = false;
   box.scrollTop = 0;
@@ -692,6 +885,13 @@ function moveHit(step) {
 // ---------- standalone pages ----------
 
 const day = (iso) => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+// Release dates are plain "YYYY-MM-DD" values: format them in UTC so they never shift by a day.
+const plainDay = (date) => new Date(`${date}T00:00:00Z`).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+const shortDay = (date) => new Date(`${date}T00:00:00Z`).toLocaleDateString(undefined, { day: "numeric", month: "short", timeZone: "UTC" });
+function until(date) {
+  const days = Math.ceil((Date.parse(`${date}T00:00:00Z`) - Date.now()) / 864e5);
+  return new Intl.RelativeTimeFormat(undefined, { numeric: "auto" }).format(Math.max(0, days), "day");
+}
 const when = (iso) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 function ago(iso) {
   const minutes = Math.round((Date.now() - new Date(iso)) / 60000);
@@ -703,9 +903,94 @@ function ago(iso) {
 
 const sumTotals = (entries) => entries.reduce((sum, { totals }) => ({ added: sum.added + totals.added, changed: sum.changed + totals.changed, removed: sum.removed + totals.removed }), { added: 0, changed: 0, removed: 0 });
 
-async function renderChanges() {
-  const log = await fetchJson("data/changelog.json", []);
+const updateTabs = () => `<nav class="subtabs" aria-label="Updates">${UPDATE_PAGES.map((id) => `<a href="#${id}"${id === state.tab ? ' aria-current="page"' : ""}>${id === "changes" ? "Released" : PAGES[id]}</a>`).join("")}</nav>`;
+const additions = (r) => r.items.length + r.entities.length + r.convars.length + r.commands.length;
+const changeCount = (changes) => Object.values(changes).reduce((sum, c) => sum + c.added.length + c.removed.length + c.changed.length, 0);
+/** Branches built after the live game: these preview the next update. */
+const comingBranches = (data) => data.branches.filter((b) => b.updated > data.updated);
+/** Branches that change exactly the same things are shown once, under all their names. */
+function groupBranches(branches) {
+  const groups = new Map();
+  for (const b of branches) {
+    const id = changeCount(b.changes) ? JSON.stringify(b.changes) : "same";
+    if (groups.has(id)) groups.get(id).push(b); else groups.set(id, [b]);
+  }
+  return [...groups.values()];
+}
+const LONG = 60; // names shown before "Show all"
+function nameList(label, tone, rows) {
+  if (!rows.length) return "";
+  const html = (list) => list.map(([href, name, note]) => (href ? `<a href="${href}">` : "<span>") + esc(name) + (note ? ` <i>${note}</i>` : "") + (href ? "</a>" : "</span>")).join("");
+  return `<div class="change-list"><h4 class="${tone}">${esc(label)} ${num(rows.length)}</h4><div class="tags">${html(rows.slice(0, LONG))}</div>${rows.length > LONG
+    ? `<details class="rest"><summary>Show ${num(rows.length - LONG)} more</summary><div class="tags">${html(rows.slice(LONG))}</div></details>` : ""}</div>`;
+}
+
+/** Additions per release on a time axis. Heights use a log scale so small patches stay visible next to wipes. */
+function releaseChart() {
+  const list = [...timeline.releases].reverse();
+  const first = Date.parse(list[0].date), last = Date.parse(list.at(-1).date), span = last - first || 1;
+  const top = Math.log10(Math.max(...list.map(additions)) + 1);
+  const at = (time) => (1.5 + ((time - first) / span) * 97).toFixed(2);
+  const months = [];
+  for (const d = new Date(first); d.getTime() <= last; d.setUTCMonth(d.getUTCMonth() + 1, 1)) months.push(new Date(d));
+  return `<div class="chart" role="group" aria-label="Additions per release"><div class="bars-axis">${list.map((r) =>
+    `<a class="bar ${r.wipe ? "wipe" : ""}" href="#changes" data-release="${r.date}" style="left:${at(Date.parse(r.date))}%;height:${((Math.log10(additions(r) + 1) / top) * 100).toFixed(1)}%" aria-label="${esc(plainDay(r.date))}: ${num(additions(r))} additions" title="${esc(plainDay(r.date))}: ${num(additions(r))} additions"></a>`).join("")}</div>
+    <div class="months" aria-hidden="true">${months.map((d, i) => (i === 0 && months[1] && Number(at(months[1].getTime())) < 8 ? "" : `<span style="left:${at(d.getTime())}%">${esc(d.toLocaleDateString(undefined, { month: "short", timeZone: "UTC" }))}</span>`)).join("")}</div>
+    <p class="legend"><span class="wipe">Forced wipe</span><span>Other patch</span><em>Records added, log scale</em></p></div>`;
+}
+
+async function renderReleases() {
+  await core;
   if (state.tab !== "changes") return;
+  if (!timeline.releases.length) { show(`<div class="page">${updateTabs()}${message("No release history yet", "The sync log still lists every change to the data.", '<a class="action" href="#synclog">Open the sync log</a>')}</div>`); return; }
+  const next = nextWipe(new Date());
+  show(`<div class="page">
+    <div class="page-head"><h1>Updates</h1><p>What each game update added since ${esc(plainDay(timeline.start))}. Next forced wipe: <b>${esc(plainDay(next))}</b>, ${esc(until(next))}.</p></div>
+    ${updateTabs()}
+    ${releaseChart()}
+    ${timeline.releases.map((r) => `
+      <section class="release" id="release-${r.date}" tabindex="-1">
+        <div class="release-head"><h2>${esc(plainDay(r.date))}</h2>${r.wipe ? pill(["Forced wipe", "new"]) : ""}<span class="added">+${num(additions(r))}</span></div>
+        ${r.items.length ? `<h3>Items <small>${num(r.items.length)}</small></h3>${chipGrid(r.items)}` : ""}
+        ${nameList("Entities", "", r.entities.map(([name, path]) => [path && link("entities", path), name]))}
+        ${nameList("ConVars", "", r.convars.map((name) => [link("convars", name), name]))}
+        ${nameList("Commands", "", r.commands.map((name) => [link("commands", name), name]))}
+      </section>`).join("")}</div>`);
+}
+
+const shownValue = (v) => (v === null || v === "" ? "none" : String(v).length > 60 ? `${String(v).slice(0, 60)}…` : String(v));
+async function renderUpcoming() {
+  const [data] = await Promise.all([atlas("branches", null), core]);
+  if (state.tab !== "upcoming") return;
+  const head = `<div class="page-head"><h1>Coming next</h1><p>What the game's test branches change compared with the live game. Anything here can still change or be dropped before release.</p></div>${updateTabs()}`;
+  if (!data) { show(`<div class="page">${head}${message("Branch data isn't available", "It will come back with the next sync.")}</div>`); return; }
+  const known = (tab, key) => (tab === "items" ? lookup.items.has(key) : false);
+  const branch = (group) => {
+    const [b] = group;
+    const { items, entities, commands } = b.changes, total = changeCount(b.changes);
+    const fields = (c) => Object.entries(c.fields).map(([f, [from, to]]) => `${esc(f)}: ${esc(shownValue(from))} → ${esc(shownValue(to))}`).join(", ");
+    return `<section class="release"><div class="release-head"><h2 class="mono">${group.map((x) => esc(x.id)).join(", ")}</h2><small>${group.length > 1 ? "latest " : ""}built ${esc(ago(b.updated))}</small>${total ? deltas({
+      added: items.added.length + entities.added.length + commands.added.length,
+      changed: items.changed.length + commands.changed.length,
+      removed: items.removed.length + entities.removed.length + commands.removed.length }) : `<span class="note">${b.updated > data.updated ? "Matches the live game" : "Nothing extra"}</span>`}</div>
+      ${items.added.length ? `<h3>New items <small>${num(items.added.length)}</small></h3><div class="chips">${items.added.map((i) => `<div class="chip">${i.image ? `<img class="icon" src="${esc(i.image)}" alt="" loading="lazy" decoding="async" data-letter="${esc(i.name?.[0] ?? "?")}">` : `<span class="icon empty" aria-hidden="true">${esc(i.name?.[0] ?? "?")}</span>`}<span><b>${esc(i.name || i.key)}</b><small>${esc(i.key)}</small></span></div>`).join("")}</div>` : ""}
+      ${nameList("Changed items", "changed", items.changed.map((c) => [known("items", c.key) && link("items", c.key), c.name || c.key, fields(c)]))}
+      ${nameList("Removed items", "removed", items.removed.map((i) => [known("items", i.key) && link("items", i.key), i.name || i.key]))}
+      ${nameList("New entities", "added", entities.added.map((e) => [null, e.key]))}
+      ${nameList("Removed entities", "removed", entities.removed.map((e) => [null, e.key]))}
+      ${nameList("New console entries", "added", commands.added.map((c) => [null, c.key, c.value != null && c.value !== "" ? esc(shownValue(c.value)) : ""]))}
+      ${nameList("Changed console entries", "changed", commands.changed.map((c) => [link(c.type === "cmd" ? "commands" : "convars", c.key), c.key, fields(c)]))}
+      ${nameList("Removed console entries", "removed", commands.removed.map((c) => [link(c.type === "cmd" ? "commands" : "convars", c.key), c.key]))}</section>`;
+  };
+  const coming = comingBranches(data).sort((a, b) => changeCount(b.changes) - changeCount(a.changes)), older = data.branches.filter((b) => !coming.includes(b));
+  show(`<div class="page">${head}
+    ${groupBranches(coming).map(branch).join("") || message("Nothing newer than the live game", "No test branch has been built since the last public update.")}
+    ${older.length ? `<details class="older" open><summary>Older test branches (${num(older.length)})</summary><p class="note">Built before the live game. Only what they have and the live game doesn't is shown: it may be unreleased, or may since have been removed.</p>${groupBranches(older).map(branch).join("")}</details>` : ""}</div>`);
+}
+
+async function renderSyncLog() {
+  const log = await fetchJson("data/changelog.json", []);
+  if (state.tab !== "synclog") return;
   const list = (label, tone, entry, keys, total) => {
     if (!total) return "";
     const more = total - keys.length;
@@ -720,7 +1005,8 @@ async function renderChanges() {
     }).join("")}${more > 0 ? `<span class="more">+${num(more)} more</span>` : ""}</div></div>`;
   };
   $("#app").innerHTML = `<div class="page">
-    <div class="page-head"><h1>Changes</h1><p>What each synchronization added, removed or modified, newest first. Changed records list the fields that moved.</p></div>
+    <div class="page-head"><h1>Sync log</h1><p>What each sync of Carbon's data added, removed or modified, newest first. Changed records list the fields that moved.</p></div>
+    ${updateTabs()}
     ${syncGroups(log).map(([at, entries], index) => `
       <details class="change" ${index === 0 ? "open" : ""}>
         <summary><h2>${esc(when(at))}</h2><small>${esc(ago(at))}</small>${deltas(sumTotals(entries))}</summary>
@@ -760,6 +1046,14 @@ async function renderApi() {
       ${row("data/metadata.json", "Counts, SHA-256 hashes and change timestamps. Poll this to detect updates cheaply.")}
       ${row("data/changelog.json", "Records added, removed and changed by each sync.")}
       ${row("data/images.json", "Picture URL templates, plus the items that use the fallback host or have no picture.")}
+    </table></div>
+    <div class="panel"><h2>From Rustlas</h2><p class="note">Added from <a href="https://rustlas.com/api/docs/" rel="noopener">Rustlas's public API</a>. For heavy use, call theirs directly.</p><table class="api">
+      ${row("data/atlas/loot.json", "Loot containers with every drop, its chance and amount, keyed by prefab ID.")}
+      ${row("data/atlas/stats.json", "Durability, protection and consumable effects, keyed by shortname.")}
+      ${row("data/atlas/timeline.json", "What each game update added, newest first.")}
+      ${row("data/atlas/branches.json", "What each test branch changes compared with the live game.")}
+      ${row("data/atlas/extra.json", "Records missing from Carbon's feed, in Carbon's format.")}
+      ${row("data/atlas/monuments.json", "Monument tiers, sizes and contents. A snapshot from 18 December 2026.")}
     </table></div>
     <div class="panel"><h2>Response shapes</h2><pre class="json" tabindex="0" role="region" aria-label="Response shapes">// Mirrors scripts/api.mjs. Upstream item fields are listed in data/current/items.json.
 
@@ -803,7 +1097,7 @@ function show(html, busy = false) {
 function markNav() {
   const nav = $("#nav");
   nav.querySelectorAll("a").forEach((a) => {
-    const { tab } = a.dataset, active = tab === state.tab;
+    const { tab } = a.dataset, active = tab === state.tab || (tab === "changes" && UPDATE_PAGES.includes(state.tab));
     if (active) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
     // Other datasets reopen with their last search; the current one resets to the full list.
     a.setAttribute("href", (!active && lastList[tab]) || `#${tab}`);
@@ -833,7 +1127,7 @@ async function route() {
     else if (PAGES[tab]) {
       document.title = `${PAGES[tab]} · ${SITE}`;
       show(`<div class="page"><div class="page-head"><h1>${PAGES[tab]}</h1><p>Loading…</p></div></div>`, true);
-      await (tab === "changes" ? renderChanges() : renderApi());
+      await { changes: renderReleases, upcoming: renderUpcoming, synclog: renderSyncLog, api: renderApi }[tab]();
       if (state.tab === tab) $("#app").removeAttribute("aria-busy");
     } else await (key == null ? renderList() : renderRecord());
   } catch (error) {
@@ -905,6 +1199,14 @@ let toastTimer;
 document.addEventListener("click", async (event) => {
   const { target } = event;
   if (!target.closest(".finder")) closeHits();
+  const bar = target.closest("[data-release]");
+  if (bar) {
+    event.preventDefault();
+    const section = document.getElementById(`release-${bar.dataset.release}`);
+    section.scrollIntoView();
+    section.focus({ preventScroll: true });
+    return;
+  }
   if (target.closest("[data-skip]")) { ($("#results .entry[tabindex='0']") ?? $("#app h1") ?? $("#app")).focus(); return; }
   if (target.closest("[data-more]")) {
     const from = listing.shown;

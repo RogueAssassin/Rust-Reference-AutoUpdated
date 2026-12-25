@@ -2,18 +2,20 @@
 // Generates the derived, read-only JSON API under api/v1 from data/current.
 // The output is not committed; the Pages workflow runs this right before publishing.
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { withExtras } from "../assets/shared.mjs";
 import { buildApi } from "./api.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (path) => JSON.parse(readFileSync(join(ROOT, path), "utf8"));
 
+const extra = existsSync(join(ROOT, "data/atlas/extra.json")) ? read("data/atlas/extra.json") : {};
 const files = buildApi({
-  items: read("data/current/items.json"),
-  blueprints: read("data/current/blueprints.json"),
-  images: read("data/images.json"),
+  items: withExtras("items", read("data/current/items.json"), extra),
+  blueprints: withExtras("blueprints", read("data/current/blueprints.json"), extra),
+  images: { ...read("data/images.json"), rustlas: extra.images ?? [] },
   metadata: read("data/metadata.json"),
   generatedAt: new Date().toISOString(),
 });

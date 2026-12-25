@@ -1,0 +1,4 @@
+Figtree: Copyright The Figtree Project Authors (https://github.com/erikdkennedy/figtree)
+JetBrains Mono: Copyright The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)
+
+Both are licensed under the SIL Open Font License, Version 1.1: https://openfontlicense.org
