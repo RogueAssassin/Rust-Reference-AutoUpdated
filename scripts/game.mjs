@@ -217,7 +217,9 @@ const branches = readdirSync(snapshots, { withFileTypes: true }).filter((d) => d
   const other = snapshot(d.name);
   return { id: other.id, build: other.build, updated: other.updated, changes: compare(live, other, other.updated > live.updated) };
 });
-compact("branches", { public: live.build, updated: live.updated, branches: branches.sort((a, b) => b.updated.localeCompare(a.updated)) });
+// Builds in a format that cannot be read yet, such as the ones on Rust's new engine.
+const unreadable = Object.entries(readJson(join(snapshots, "..", "failed.json"), {})).filter(([, f]) => f.unsupported).map(([id]) => id).sort();
+compact("branches", { public: live.build, updated: live.updated, unreadable, branches: branches.sort((a, b) => b.updated.localeCompare(a.updated)) });
 
 // Unreleased items count too: their pictures sometimes appear before the update does.
 const known = readJson(join(DATA, "images.json"), { fallback: [], missing: [] });

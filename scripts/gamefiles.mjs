@@ -6,7 +6,8 @@
 // FOLDER/  files/              one copy of the server files, about 1.7 GB, reused for every branch:
 //                              Steam then only sends the parts that differ
 //          snapshots/BRANCH/   what was read from each branch, for scripts/game.mjs
-//          failed.json         builds that could not be read, so they are not retried on every run
+//          failed.json         builds that could not be read, so they are not retried on every run.
+//                              `unsupported` marks a build in another format, which waits for the next build
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -28,7 +29,7 @@ export function pendingBranches(folder, tools, branches) {
     const have = readJson(join(folder, "snapshots", id, "build.json"), {});
     if (String(have.build) === String(build) && have.reader === reader) return false;
     const last = failed[id];
-    return !(last && last.build === build && last.reader === reader && Date.now() - Date.parse(last.at) < RETRY);
+    return !(last && last.build === build && last.reader === reader && (last.unsupported || Date.now() - Date.parse(last.at) < RETRY));
   }).sort((a, b) => (b.id === "public") - (a.id === "public"));
 }
 
@@ -45,14 +46,24 @@ export function readBranch(folder, tools, { id, build, updated }) {
     env: { PATH: process.env.PATH, HOME: home, DOTNET_ROOT: join(tools, "dotnet"), DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: "1", DOTNET_gcServer: "0" },
   });
   const failed = readJson(failedPath, {});
+  let unsupported = false;
   try {
     const args = ["-app", RUST_SERVER, "-branch", id, "-os", "linux", "-osarch", "64", "-dir", files, "-filelist", list];
+    const listing = join(folder, "listing");
+    rmSync(listing, { recursive: true, force: true });
     try {
-      run("downloader/DepotDownloader.dll", args, 40, ["ignore", "pipe", "pipe"]);
+      // Look at the file list first: Rust's new engine stores its content in a format gamedata/ cannot read.
+      // Downloading it would also throw away the files that make the next update small.
+      run("downloader/DepotDownloader.dll", ["-app", RUST_SERVER, "-branch", id, "-os", "linux", "-osarch", "64", "-manifest-only", "-dir", listing], 5, ["ignore", "pipe", "pipe"]);
+      const lists = readdirSync(listing).filter((name) => /^manifest_.*\.txt$/.test(name)).map((name) => readFileSync(join(listing, name), "utf8"));
+      unsupported = lists.length > 0 && !lists.some((text) => /Bundles[\\/]shared[\\/]content\.bundle/.test(text));
+      if (!unsupported) run("downloader/DepotDownloader.dll", args, 40, ["ignore", "pipe", "pipe"]);
     } catch (error) {
       const output = String(error.stdout ?? "").trim().split(/\r?\n/).slice(-4).join(" | ");
       throw new Error(`the download failed (${output || error.message})`);
     }
+    rmSync(listing, { recursive: true, force: true });
+    if (unsupported) throw new Error("this build stores the game in a format that cannot be read yet");
     rmSync(next, { recursive: true, force: true });
     mkdirSync(next);
     run("reader/RustGameData.dll", [files, next], 10, ["ignore", "ignore", "inherit"]);
@@ -61,7 +72,7 @@ export function readBranch(folder, tools, { id, build, updated }) {
     renameSync(next, target);
     delete failed[id];
   } catch (error) {
-    failed[id] = { build, reader, at: new Date().toISOString() };
+    failed[id] = { build, reader, at: new Date().toISOString(), ...(unsupported && { unsupported }) };
     throw error;
   } finally {
     writeFileSync(failedPath, JSON.stringify(failed) + "\n");
@@ -70,8 +81,10 @@ export function readBranch(folder, tools, { id, build, updated }) {
 
 /** Forgets branches Steam no longer offers. */
 export function dropOldBranches(folder, branches) {
-  const snapshots = join(folder, "snapshots");
+  const snapshots = join(folder, "snapshots"), failedPath = join(folder, "failed.json");
   if (!existsSync(snapshots) || !branches.length) return;
+  const failed = Object.entries(readJson(failedPath, {})).filter(([id]) => branches.some((b) => b.id === id));
+  writeFileSync(failedPath, JSON.stringify(Object.fromEntries(failed)) + "\n");
   for (const id of readdirSync(snapshots)) if (!branches.some((b) => b.id === id)) rmSync(join(snapshots, id), { recursive: true, force: true });
 }
 
