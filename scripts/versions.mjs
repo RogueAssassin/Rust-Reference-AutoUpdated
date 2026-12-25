@@ -9,13 +9,21 @@ const USER_AGENT = "Rust-Reference-AutoUpdated/2.0 (+https://github.com/RogueAss
 const RUST_SERVER = "258550"; // Steam app ID of the Rust Dedicated Server
 const PREVIEW_AGE = 60 * 86_400_000; // Carbon keeps abandoned preview builds around; hide those
 
-async function getJson(url) {
+async function getJson(url, attempts = 3) {
   const headers = { "User-Agent": USER_AGENT };
   // Optional: only raises GitHub's hourly request limit, which shared build machines can hit.
   if (process.env.GITHUB_TOKEN && url.startsWith("https://api.github.com/")) headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
-  const response = await fetch(url, { headers, signal: AbortSignal.timeout(20_000) });
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  return response.json();
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const response = await fetch(url, { headers, signal: AbortSignal.timeout(20_000) });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return await response.json();
+    } catch (error) {
+      // fetch hides the reason, such as ETIMEDOUT, in the cause.
+      if (attempt >= attempts) throw new Error([error.message, error.cause?.code].filter(Boolean).join(", "));
+      await new Promise((resolve) => setTimeout(resolve, attempt * 2000));
+    }
+  }
 }
 const iso = (value) => {
   const date = new Date(value);
