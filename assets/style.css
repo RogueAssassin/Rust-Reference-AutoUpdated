@@ -51,7 +51,7 @@ code, .mono { font-family: var(--mono); }
 code { font-size: .93em; }
 [hidden] { display: none !important; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-h1:focus, main:focus, #results:focus, .release:focus { outline: none; } /* focused by script to set the reading position */
+h1:focus, main:focus, #results:focus { outline: none; } /* focused by script to set the reading position */
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
 .skip { position: absolute; left: -9999px; z-index: 20; padding: 8px 12px; border: 0; border-radius: var(--r-md); background: var(--text); color: var(--bg); font-weight: 600; }
 .skip:focus { left: 8px; top: 8px; }
@@ -291,9 +291,18 @@ select:hover { border-color: var(--line-strong); color: var(--text); }
 .release-head small { color: var(--muted); font-size: var(--fs-sm); }
 .release-head > :last-child:not(h2) { margin-left: auto; }
 .release-head > .added { font: 600 var(--fs-base) var(--mono); }
-.release h3, .release h4 { margin: 0 0 -4px; font-size: var(--fs-sm); font-weight: 600; }
+.release h3 { margin: 0 0 -4px; font-size: var(--fs-sm); font-weight: 600; }
 .release h3 small { color: var(--muted); font-weight: 400; }
-.release .change-list h4 { margin: 0 0 6px; }
+.release .change-list h3 { margin: 0 0 6px; }
+details.release { display: block; padding: 0; }
+details.release > summary { min-height: 56px; padding: 10px 0; cursor: pointer; list-style: none; }
+details.release > summary::-webkit-details-marker { display: none; }
+details.release > summary::before { content: "›"; color: var(--muted); transition: transform .15s; }
+details.release[open] > summary::before { transform: rotate(90deg); }
+details.release > summary:hover h2 { text-decoration: underline; text-underline-offset: 3px; }
+details.release[open] { padding-bottom: 20px; }
+details.release > :not(summary) + * { margin-top: 14px; }
+details.release > h3 + .chips { margin-top: 8px; }
 .rest summary, .older > summary { width: fit-content; padding: 8px 0; color: var(--text-2); font-size: var(--fs-sm); cursor: pointer; }
 .rest summary:hover, .older > summary:hover { color: var(--text); }
 .change { border-bottom: 1px solid var(--line); }
@@ -349,6 +358,10 @@ footer .build { margin-left: auto; font-variant-numeric: tabular-nums; }
   .monuments .pills { grid-column: 1 / -1; grid-row: 2; }
   .monuments .type { grid-column: 2; grid-row: 1; text-align: right; }
   .monuments .line .value { display: none; }
+  /* Bars are too thin to tap here: the chart is a picture, and the list below opens each release. */
+  .chart { padding-inline: 10px; }
+  .bars-axis { pointer-events: none; }
+  .bar { width: 4px; margin-left: -2px; }
   .line b { grid-column: 1; }
   .line .help { grid-column: 1 / -1; grid-row: 2; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
   .line .help:empty { display: none; }
@@ -364,8 +377,8 @@ footer .build { margin-left: auto; font-variant-numeric: tabular-nums; }
   .drop .drop-amount { grid-column: 3; grid-row: 2; text-align: right; }
   .drop .drop-name { grid-row: 1 / 3; }
   .drop .meter { display: none; }
-  .chart { padding-inline: 10px; }
-  .bar { width: 4px; margin-left: -2px; }
+  .release-head small { order: 1; flex-basis: 100%; }
+  summary.release-head small { margin-left: 18px; }
   .latest ul { grid-template-columns: 1fr; }
   .counts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px 4px; width: 100%; }
   .change > summary { flex-wrap: wrap; }
@@ -385,6 +398,6 @@ footer .build { margin-left: auto; font-variant-numeric: tabular-nums; }
   .search kbd { display: none; }
   .brand { min-height: 44px; }
   .crumbs a, .list-head a, .kv a:not(:has(.path)), footer a, .latest-head a, .latest li a, .change section h3 a, .raw-head a, .note a { display: inline-flex; align-items: center; min-height: 44px; }
-  .change-list .tags a, .change-list .tags span { display: inline-flex; align-items: center; min-height: 32px; } /* 32px keeps large syncs a sane length */
+  .change-list .tags a, .change-list .tags span { display: inline-flex; flex-wrap: wrap; align-items: center; column-gap: 8px; min-height: 32px; } /* 32px keeps large syncs a sane length */
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
