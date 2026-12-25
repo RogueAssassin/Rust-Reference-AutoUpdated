@@ -1,0 +1,90 @@
+# Running the site on your own server
+
+For a Linux server with systemd (tested on Ubuntu 24.04), x64 or ARM64. It needs about 200 MB for the updater and its own copy of Node.js, plus the site data and pictures.
+
+## Install
+
+```bash
+git clone --depth 1 https://github.com/RogueAssassin/Rust-Reference-AutoUpdated.git /tmp/rust-reference
+sudo /tmp/rust-reference/server/install.sh --domain rust.example.com
+rm -rf /tmp/rust-reference
+```
+
+The site goes to `/var/www/rust.example.com`, with nginx serving its `public` folder. Use `--dir` for another place. The installer refuses a folder that already holds something else.
+
+The installer adds nginx if it is missing, leaves existing nginx sites alone, and changes nothing else on the system. Use `--listen 8080` for another port, or `--listen 127.0.0.1:8081` to accept connections from the server itself only. Sites can share an address; nginx tells them apart by domain.
+
+### Behind a Cloudflare tunnel
+
+Install with the address your tunnel's other sites use, for example:
+
+```bash
+sudo /tmp/rust-reference/server/install.sh --domain rust.example.com --listen 127.0.0.1:8081
+curl -s -H 'Host: rust.example.com' http://127.0.0.1:8081/ | grep '<title>'
+```
+
+The title must say "Rogue Rust Reference". A status of 200 alone proves nothing: nginx answers unknown domains with its default site.
+
+Then add the domain to the tunnel as an HTTP service for `127.0.0.1:8081`. A tunnel that runs from a token is managed in Cloudflare's dashboard and ignores `/etc/cloudflared/config.yml`. If the domain already has a DNS record, delete that first. Cloudflare provides HTTPS.
+
+### Directly on the internet
+
+Point the domain's DNS record at the server, install without `--listen`, then add HTTPS:
+
+```bash
+sudo apt install certbot python3-certbot-nginx
+sudo certbot --nginx -d rust.example.com
+```
+
+## What it does
+
+A systemd timer runs `server/update.mjs` every 15 minutes as its own user without special rights:
+
+1. Checks the Rust server build on Steam and the latest Oxide and Carbon releases (three small requests).
+2. Stops there if nothing is new. The full data is checked when Rust updates, hourly for the first day after that, and otherwise every six hours.
+3. Refreshes the data and any new pictures, then builds a complete copy of the site in a work folder.
+4. Switches the live site to that copy in one step, only if everything worked. If a source is down, the last good version stays up.
+
+The first run also fetches all item pictures, which takes a few minutes. Visitors never load anything from another address, and a content security policy enforces that. An item without a stored picture shows its first letter until a later run gets it.
+
+| Path | Contents |
+| --- | --- |
+| `/var/www/DOMAIN/public` | The live site (nginx serves this) |
+| `/var/www/DOMAIN/releases` | The last three builds |
+| `/var/www/DOMAIN/pictures` | Pictures as WebP, 512 px and 128 px |
+| `/var/www/DOMAIN/data` | Datasets and change history |
+| `/opt/rust-reference` | The code and Node.js |
+| `/etc/rust-reference.env` | Settings: `SITE_URL`, and optionally `PICTURES_PER_RUN` to limit downloads |
+| `/etc/nginx/sites-available/rust-reference` | The nginx site (`conf.d/rust-reference.conf` where nginx has no `sites-enabled`) |
+
+## Everyday commands
+
+```bash
+sudo systemctl start rust-reference          # check for updates now
+journalctl -u rust-reference -n 50           # see what the last runs did
+systemctl list-timers rust-reference.timer   # when the next check is
+```
+
+**Upgrade the code:** clone into `/tmp` and run the same install command again. Data, settings and the nginx site are kept. The server never installs new code by itself.
+
+**Go back to the previous build** (until the next update):
+
+```bash
+ls /var/www/DOMAIN/releases
+sudo ln -sfn releases/NUMBER /var/www/DOMAIN/public
+```
+
+**Remove it:**
+
+```bash
+sudo systemctl disable --now rust-reference.timer
+sudo rm /etc/systemd/system/rust-reference.{service,timer} /etc/rust-reference.env
+sudo rm -f /etc/nginx/sites-enabled/rust-reference /etc/nginx/sites-available/rust-reference /etc/nginx/conf.d/rust-reference.conf
+sudo rm -r /opt/rust-reference /var/www/DOMAIN
+sudo systemctl daemon-reload && sudo systemctl reload nginx
+sudo userdel rust-reference
+```
+
+## Data and pictures
+
+Item data comes from Carbon and Rustlas, build numbers from Steam (through api.steamcmd.net) and GitHub. Item pictures are © Facepunch Studios; check their terms before hosting copies publicly.

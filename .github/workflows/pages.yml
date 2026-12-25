@@ -36,12 +36,18 @@ jobs:
         continue-on-error: true
         timeout-minutes: 10
         run: node scripts/atlas.mjs
+      - name: Check Rust, Oxide and Carbon versions
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/versions.mjs
       - name: Commit changed metadata
+        # Preview builds change daily, so version numbers alone are published but not committed.
         run: |
           git config user.name "rust-reference-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data/
-          git diff --cached --quiet && exit 0
+          git diff --cached --quiet -- . ':!data/versions.json' && exit 0
           git commit -m "data: synchronize Rust metadata"
           git push
       - name: Build API

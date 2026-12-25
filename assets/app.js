@@ -214,8 +214,8 @@ const VIEWS = {
     ])],
   },
 };
-const PAGES = { changes: "Updates", upcoming: "Coming next", synclog: "Sync log", api: "API" };
-const UPDATE_PAGES = ["changes", "upcoming", "synclog"];
+const PAGES = { changes: "Updates", upcoming: "Coming next", versions: "Versions", synclog: "Sync log", api: "API" };
+const UPDATE_PAGES = ["changes", "upcoming", "versions", "synclog"];
 const SORTS = [["auto", "Best match"], ["name", "Name A–Z"], ["name-desc", "Name Z–A"]];
 
 // ---------- state & search ----------
@@ -298,7 +298,7 @@ function parseHash() {
 // ---------- shared markup ----------
 
 function icon(shortName, size = "", label = shortName) {
-  const url = imageUrl(shortName, images);
+  const url = imageUrl(shortName, images, size !== "xl");
   const letter = esc((label ?? "?").replace(/[^a-z0-9]/gi, "").charAt(0).toUpperCase() || "?");
   if (!url) return `<span class="icon ${size} empty" aria-hidden="true">${letter}</span>`;
   return `<img class="icon ${size}" src="${esc(url)}" alt="" loading="lazy" decoding="async" data-letter="${letter}">`;
@@ -793,14 +793,14 @@ async function renderHome() {
       <nav class="counts" aria-label="Browse data">${Object.entries(VIEWS).map(([name, view]) => `<a href="#${name}"><b data-count="${name}">–</b><span>${view.label}</span></a>`).join("")}</nav>
       <div id="latest"></div>
     </section>`);
-  const [meta, log, extra, ahead] = await Promise.all([fetchJson("data/metadata.json"), fetchJson("data/changelog.json", []), atlas("extra", {}), atlas("branches", null), core]);
+  const [meta, log, extra, ahead, versions] = await Promise.all([fetchJson("data/metadata.json"), fetchJson("data/changelog.json", []), atlas("extra", {}), atlas("branches", null), loadVersions(), core]);
   if (state.tab !== "home") return;
   document.querySelectorAll("[data-count]").forEach((el) => {
     const { count: name } = el.dataset;
     if (LOADERS[name]) load(name).then((records) => { el.textContent = num(records.length); }, () => {});
     else el.textContent = num(meta.datasets[name].count + (extra[name]?.length ?? 0));
   });
-  if (timeline.wipe) { renderHomeUpdates(ahead); return; }
+  if (timeline.wipe) { renderHomeUpdates(ahead, versions); return; }
   const [latest] = syncGroups(log);
   if (!latest) return;
   const [at, entries] = latest;
@@ -814,7 +814,8 @@ async function renderHome() {
 }
 
 /** What the last forced wipe brought, when the next one is, and what the test branches hold. */
-function renderHomeUpdates(ahead) {
+function renderHomeUpdates(ahead, versions) {
+  const builds = [["Rust server", versions?.rust?.[0]?.build, versions?.rust?.[0]?.updated], ["Oxide", versions?.oxide?.[0]?.version, versions?.oxide?.[0]?.released], ["Carbon", versions?.carbon?.[0]?.version, versions?.carbon?.[0]?.released]].filter(([, version]) => version);
   const releases = timeline.releases.filter((r) => r.date >= timeline.wipe);
   const items = releases.flatMap((r) => r.items);
   const next = nextWipe(new Date());
@@ -825,6 +826,7 @@ function renderHomeUpdates(ahead) {
       <a class="tile" href="#changes"><small>Next forced wipe</small><b>${esc(plainDay(next))}</b><span>${esc(until(next))}</span></a>
       <a class="tile" href="#upcoming"><small>Coming next</small><b>${coming.length ? count(Math.max(...coming.map((b) => changeCount(b.changes))), "change") : "Nothing new yet"}</b><span>${coming.length ? `on ${esc(coming[0].id)}${coming.length > 1 ? ` and ${num(coming.length - 1)} more` : ""}` : "Test branches match the live game"}</span></a>
     </div>
+    ${builds.length ? `<div class="tiles builds">${builds.map(([name, version, at]) => `<a class="tile" href="#versions"><small>${name}</small><b class="mono">${esc(version)}</b><span>${esc(ago(at))}</span></a>`).join("")}</div>` : ""}
     ${items.length ? `<section class="latest"><div class="latest-head"><h2>New items</h2><span>since ${esc(shortDay(timeline.wipe))}</span><a href="#items?show=new">All new items</a></div>${chipGrid(items.slice(0, 12))}</section>` : ""}`;
 }
 
@@ -992,6 +994,33 @@ async function renderUpcoming() {
     ${older.length ? `<details class="older" open><summary>Older test branches (${num(older.length)})</summary><p class="note">Built before the live game. Only what they have and the live game doesn't is shown: it may be unreleased, or may since have been removed.</p>${groupBranches(older).map(branch).join("")}</details>` : ""}</div>`);
 }
 
+const loadVersions = () => fetchJson("data/versions.json", null).catch(() => null);
+/** Rust updates often need a new Oxide or Carbon release, so say which came last. */
+function modStatus(rust, released) {
+  if (!rust || !released) return "";
+  return pill(released >= rust.updated ? ["Released after this Rust build", "ok"] : ["No release since this Rust build", "warn"]);
+}
+async function renderVersions() {
+  const versions = await loadVersions();
+  if (state.tab !== "versions") return;
+  const head = `<div class="page-head"><h1>Versions</h1><p>Current builds of the Rust server, Oxide and Carbon. A small Rust patch doesn't always need a new Oxide or Carbon release.</p></div>${updateTabs()}`;
+  if (!versions) { show(`<div class="page">${head}${message("Version data isn't available", "It will come back with the next sync.")}</div>`); return; }
+  const [live, ...branches] = versions.rust ?? [], [oxide, ...olderOxide] = versions.oxide ?? [], [carbon, ...previews] = versions.carbon ?? [];
+  const main = (name, version, at, note, status, url) => `<section class="panel version"><h2>${name}</h2><b class="mono">${esc(version)}</b><p>${esc(note)} <time datetime="${esc(at)}" title="${esc(when(at))}">${esc(ago(at))}</time></p>${status}<div class="version-actions">${copyButton("Copy version", version, false, `Copy ${name} version`)}${url ? `<a class="action" href="${esc(url)}" target="_blank" rel="noopener" aria-label="${name} release on GitHub (new tab)">Release</a>` : ""}</div></section>`;
+  const table = (title, note, rows) => (rows.length ? `<section class="panel"><h2>${title}</h2><p class="note">${note}</p>${rows.map(([name, version, at, url]) => `<div class="kv"><span>${esc(name)}</span><b>${url ? `<a class="mono" href="${esc(url)}" target="_blank" rel="noopener" aria-label="${esc(name)} ${esc(version)} on GitHub (new tab)">${esc(version)}</a>` : `<span class="mono">${esc(version)}</span>`} <i title="${esc(when(at))}">${esc(ago(at))}</i></b></div>`).join("")}</section>` : "");
+  const oldest = Object.values(versions.checked).filter(Boolean).sort()[0];
+  show(`<div class="page">${head}
+    <div class="versions">
+      ${live ? main("Rust server", live.build, live.updated, "Live build, updated", pill(["Steam build ID"])) : ""}
+      ${oxide ? main("Oxide", oxide.version, oxide.released, "Released", modStatus(live, oxide.released), oxide.url) : ""}
+      ${carbon ? main("Carbon", carbon.version, carbon.released, "Production build, released", modStatus(live, carbon.released), carbon.url) : ""}
+    </div>
+    ${table("Rust test branches", "Steam build IDs of the server's other branches.", branches.map((b) => [b.id, b.build, b.updated]))}
+    ${table("Carbon preview builds", "For test servers. Ferrite builds are for Rust's .NET 11 server.", previews.map((b) => [b.name, b.version, b.released, b.url]))}
+    ${table("Earlier Oxide releases", "With the Rust version each one was patched for, where its notes say so.", olderOxide.map((r) => [r.rust ? `For Rust ${r.rust}` : "Release", r.version, r.released, r.url]))}
+    ${oldest ? `<p class="note">Checked ${esc(ago(oldest))}. Also available as <a href="data/versions.json">data/versions.json</a>.</p>` : ""}</div>`);
+}
+
 async function renderSyncLog() {
   const log = await fetchJson("data/changelog.json", []);
   if (state.tab !== "synclog") return;
@@ -1036,7 +1065,7 @@ async function renderApi() {
     <td class="nowrap"><a class="action" href="${esc(example)}" target="_blank" rel="noopener" aria-label="Open ${esc(example)} (new tab)">Open</a> ${copyButton("Copy URL", base + example, false, `Copy URL for ${example}`)}</td></tr>`;
   $("#app").innerHTML = `<div class="page">
     <div class="page-head"><h1>JSON API</h1>
-      <p>Everything on this site is plain JSON served from GitHub Pages: no key, no rate limit of our own, CORS enabled. Base URL: <code>${esc(base)}</code></p></div>
+      <p>Everything on this site is plain JSON: no key, no rate limit of our own, CORS enabled. Base URL: <code>${esc(base)}</code></p></div>
     ${built ? "" : '<p class="note banner">The <code>api/v1</code> files are generated when the site is deployed, so they are not available in this local preview.</p>'}
     <div class="panel"><h2>Lookup endpoints</h2><table class="api">
       ${row("api/v1/index.json", "Endpoint directory, enum names and record counts.")}
@@ -1048,8 +1077,9 @@ async function renderApi() {
     <div class="panel"><h2>Raw datasets</h2><table class="api">
       ${DATASETS.map((name) => row(`data/current/${name}.json`, `${num(meta.datasets?.[name]?.count ?? 0)} records, unmodified from upstream. Last changed ${meta.datasets?.[name]?.changed_at ? when(meta.datasets[name].changed_at) : "unknown"}.`)).join("")}
       ${row("data/metadata.json", "Counts, SHA-256 hashes and change timestamps. Poll this to detect updates cheaply.")}
+      ${row("data/versions.json", "Current Rust server, Oxide and Carbon versions with release dates.")}
       ${row("data/changelog.json", "Records added, removed and changed by each sync.")}
-      ${row("data/images.json", "Picture URL templates, plus the items that use the fallback host or have no picture.")}
+      ${row("data/images.json", "Where each item's picture comes from, and which items have none.")}
     </table></div>
     <div class="panel"><h2>From Rustlas</h2><p class="note">Added from <a href="https://rustlas.com/api/docs/" rel="noopener">Rustlas's public API</a>. For heavy use, call theirs directly.</p><table class="api">
       ${row("data/atlas/loot.json", "Loot containers with every drop, its chance and amount, keyed by prefab ID.")}
@@ -1131,7 +1161,7 @@ async function route() {
     else if (PAGES[tab]) {
       document.title = `${PAGES[tab]} · ${SITE}`;
       show(`<div class="page"><div class="page-head"><h1>${PAGES[tab]}</h1><p>Loading…</p></div></div>`, true);
-      await { changes: renderReleases, upcoming: renderUpcoming, synclog: renderSyncLog, api: renderApi }[tab]();
+      await { changes: renderReleases, upcoming: renderUpcoming, versions: renderVersions, synclog: renderSyncLog, api: renderApi }[tab]();
       if (state.tab === tab) $("#app").removeAttribute("aria-busy");
     } else await (key == null ? renderList() : renderRecord());
     if (state.tab === tab && state.key === key && !(VIEWS[tab] && key == null)) restorePage();

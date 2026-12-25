@@ -1,0 +1,29 @@
+[Unit]
+Description=Update the Rust reference website
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=rust-reference
+Group=rust-reference
+EnvironmentFile=-/etc/rust-reference.env
+ExecStart=/opt/rust-reference/bin/node /opt/rust-reference/app/server/update.mjs
+TimeoutStartSec=30min
+# The site's folder is the only place this service can write to.
+Environment=SITE_DIR=__DIR__
+ReadWritePaths=__DIR__
+UMask=0022
+Nice=10
+MemoryMax=1G
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=

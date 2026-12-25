@@ -1,0 +1,136 @@
+{
+  "checked": {
+    "rust": "2026-12-25T11:14:49.587Z",
+    "oxide": "2026-12-25T11:14:48.562Z",
+    "carbon": "2026-12-25T11:14:48.585Z"
+  },
+  "rust": [
+    {
+      "id": "public",
+      "build": "27502668",
+      "updated": "2026-12-18T13:14:42.000Z"
+    },
+    {
+      "id": "new-engine-staging",
+      "build": "27663961",
+      "updated": "2026-12-25T03:14:27.000Z"
+    },
+    {
+      "id": "release",
+      "build": "27633952",
+      "updated": "2026-12-23T20:26:05.000Z"
+    },
+    {
+      "id": "new-engine-release",
+      "build": "27632168",
+      "updated": "2026-12-23T18:47:44.000Z"
+    },
+    {
+      "id": "staging",
+      "build": "27627581",
+      "updated": "2026-12-23T15:08:07.000Z"
+    },
+    {
+      "id": "new-engine",
+      "build": "27502332",
+      "updated": "2026-12-18T13:14:54.000Z"
+    }
+  ],
+  "oxide": [
+    {
+      "version": "2.0.8159",
+      "released": "2026-12-18T13:19:58.000Z",
+      "url": "https://github.com/OxideMod/Oxide.Rust/releases/tag/2.0.8159",
+      "rust": null
+    },
+    {
+      "version": "2.0.8115",
+      "released": "2026-12-17T18:49:32.000Z",
+      "url": "https://github.com/OxideMod/Oxide.Rust/releases/tag/2.0.8115",
+      "rust": "2638.291.1"
+    },
+    {
+      "version": "2.0.8033",
+      "released": "2026-12-15T13:03:06.000Z",
+      "url": "https://github.com/OxideMod/Oxide.Rust/releases/tag/2.0.8033",
+      "rust": "2637.291.1"
+    },
+    {
+      "version": "2.0.8024",
+      "released": "2026-12-09T07:28:35.000Z",
+      "url": "https://github.com/OxideMod/Oxide.Rust/releases/tag/2.0.8024",
+      "rust": "2637.291.1"
+    },
+    {
+      "version": "2.0.8011",
+      "released": "2026-12-05T03:36:17.000Z",
+      "url": "https://github.com/OxideMod/Oxide.Rust/releases/tag/2.0.8011",
+      "rust": "2637.291.1"
+    }
+  ],
+  "carbon": [
+    {
+      "id": "production",
+      "name": "Production",
+      "version": "2.0.274",
+      "released": "2026-12-24T14:14:49.000Z",
+      "url": "https://github.com/CarbonCommunity/Carbon/releases/tag/production_build"
+    },
+    {
+      "id": "edge",
+      "name": "Edge",
+      "version": "3.1.1371",
+      "released": "2026-12-25T05:20:47.000Z",
+      "url": "https://github.com/CarbonCommunity/Carbon/releases/tag/edge_build"
+    },
+    {
+      "id": "edge_ferrite",
+      "name": "Edge Ferrite",
+      "version": "3.1.1371",
+      "released": "2026-12-25T05:20:37.000Z",
+      "url": "https://github.com/CarbonCommunity/Carbon/releases/tag/edge_ferrite_build"
+    },
+    {
+      "id": "experimental",
+      "name": "Experimental",
+      "version": "2.9.117",
+      "released": "2026-11-05T18:15:25.000Z",
+      "url": "https://github.com/CarbonCommunity/Carbon/releases/tag/experimental_build"
+    },
+    {
+      "id": "profiler",
+      "name": "Profiler",
+      "version": "2.8.147",
+      "released": "2026-12-01T00:40:43.000Z",
+      "url": "https://github.com/CarbonCommunity/Carbon/releases/tag/profiler_build"
+    },
+    {
+      "id": "rustbeta_release",
+      "name": "Rust (Release)",
+      "version": "3.4.363",
+      "released": "2026-12-25T05:27:58.000Z",
+      "url": "https://github.com/CarbonCommunity/Carbon/releases/tag/rustbeta_release_build"
+    },
+    {
+      "id": "rustbeta_release_ferrite",
+      "name": "Rust (Release) Ferrite",
+      "version": "3.4.363",
+      "released": "2026-12-25T05:27:26.000Z",
+      "url": "https://github.com/CarbonCommunity/Carbon/releases/tag/rustbeta_release_ferrite_build"
+    },
+    {
+      "id": "rustbeta_staging",
+      "name": "Rust (Staging)",
+      "version": "3.3.1601",
+      "released": "2026-12-25T05:27:15.000Z",
+      "url": "https://github.com/CarbonCommunity/Carbon/releases/tag/rustbeta_staging_build"
+    },
+    {
+      "id": "rustbeta_staging_ferrite",
+      "name": "Rust (Staging) Ferrite",
+      "version": "3.3.1601",
+      "released": "2026-12-25T05:26:34.000Z",
+      "url": "https://github.com/CarbonCommunity/Carbon/releases/tag/rustbeta_staging_ferrite_build"
+    }
+  ]
+}
