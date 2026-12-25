@@ -57,6 +57,7 @@ export function buildApi({ items, blueprints, images, metadata, generatedAt }) {
       "api/v1/blueprints.json": "Blueprints with ingredients as shortname references.",
       "data/current/{dataset}.json": "Unmodified upstream datasets: items, blueprints, entities, prefabs, convars, commands.",
       "data/atlas/{file}.json": "Loot tables, item stats, release timeline, branch changes and monuments, from Rustlas.",
+      "data/versions.json": "Current Rust server, Oxide and Carbon versions with release dates.",
       "data/metadata.json": "Record counts, SHA-256 hashes and change timestamps per dataset.",
       "data/changelog.json": "Records added, removed and changed by each sync.",
       "data/images.json": "Image hosts and the items that need the fallback host or have no picture.",

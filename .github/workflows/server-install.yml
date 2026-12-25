@@ -1,0 +1,64 @@
+name: Test server install
+# Runs the real installer on a clean Ubuntu machine: systemd service, nginx site and a second, quiet run.
+on:
+  pull_request:
+    paths: ["server/**", "scripts/**", "assets/shared.mjs", ".github/workflows/server-install.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  install:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install
+        run: |
+          # Another site on the same address must stay the default one.
+          sudo apt-get install -y -qq nginx >/dev/null
+          printf 'server { listen 127.0.0.1:8080; server_name other.test; return 200 "other site"; }\n' | sudo tee /etc/nginx/sites-enabled/other
+          sudo systemctl reload-or-restart nginx
+          # A small batch of pictures is enough here.
+          printf 'SITE_URL=http://localhost:8080/\nPICTURES_PER_RUN=25\n' | sudo tee /etc/rust-reference.env
+          # From a temporary clone that is deleted afterwards, as the guide suggests.
+          git clone -q . /tmp/rust-reference
+          sudo /tmp/rust-reference/server/install.sh --domain localhost --listen 127.0.0.1:8080
+          rm -rf /tmp/rust-reference
+      - name: Check the site
+        run: |
+          set -x
+          base=http://localhost:8080
+          curl -fsS $base/ | grep -q 'assets/app.js?v='
+          curl -fsSI "$base/assets/shared.mjs?v=1" | tee /dev/stderr | grep -i '^content-type: text/javascript'
+          curl -fsSI "$base/assets/shared.mjs?v=1" | grep -i '^cache-control: public, max-age=31536000'
+          curl -fsSI $base/data/versions.json | tee /dev/stderr | grep -i '^access-control-allow-origin: \*'
+          curl -fsSI $base/data/versions.json | grep -i '^cache-control: no-cache'
+          curl -fsS $base/data/versions.json | jq -e '.rust[0].build and .oxide[0].version and .carbon[0].version'
+          curl -fsS --compressed $base/api/v1/items.json | jq -e 'length > 1000'
+          picture=$(curl -fsS $base/api/v1/items.json | jq -r '[.[].Image | select(. and startswith("http://localhost:8080/pictures/"))][0]')
+          curl -fsSI "$picture" | tee /dev/stderr | grep -i '^content-type: image/webp'
+          test "$(curl -s -o /dev/null -w '%{http_code}' $base/scripts/sync.mjs)" = 404
+          curl -fsSI $base/ | grep -i "^content-security-policy: default-src 'self'"
+          ! curl -fsS --compressed $base/api/v1/items.json $base/data/atlas/branches.json | grep -E 'cdn.carbonmod.gg|s3.rustlas.com|files.facepunch.com'
+          test "$(curl -fsS -H 'Host: unknown.test' $base/)" = "other site"
+      - name: Check the service and timer
+        run: |
+          set -x
+          systemctl is-active rust-reference.timer
+          systemd-analyze verify /etc/systemd/system/rust-reference.service /etc/systemd/system/rust-reference.timer
+          ps -o user= -p "$(systemctl show -p MainPID --value nginx)"
+          before=$(readlink /var/www/localhost/public)
+          sudo systemctl start rust-reference
+          test "$(readlink /var/www/localhost/public)" != "$before" # pictures were still waiting
+      - name: Upgrade over the existing install
+        run: |
+          sudo ./server/install.sh --domain localhost --listen 127.0.0.1:8080
+          curl -fsS http://localhost:8080/ | grep -q 'assets/app.js?v='
+      - name: Refuse a folder that holds another site
+        run: |
+          sudo mkdir -p /var/www/taken && echo keep | sudo tee /var/www/taken/index.html
+          ! sudo ./server/install.sh --domain taken --listen 127.0.0.1:8080
+          grep -q keep /var/www/taken/index.html
+      - name: Log
+        if: always()
+        run: sudo journalctl -u rust-reference --no-pager

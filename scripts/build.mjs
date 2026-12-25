@@ -12,10 +12,11 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (path) => JSON.parse(readFileSync(join(ROOT, path), "utf8"));
 
 const extra = existsSync(join(ROOT, "data/atlas/extra.json")) ? read("data/atlas/extra.json") : {};
+// SITE_URL (self-hosted copies only) turns local picture paths into full addresses in the API.
 const files = buildApi({
   items: withExtras("items", read("data/current/items.json"), extra),
   blueprints: withExtras("blueprints", read("data/current/blueprints.json"), extra),
-  images: { ...read("data/images.json"), rustlas: extra.images ?? [] },
+  images: { ...read("data/images.json"), rustlas: extra.images ?? [], base: process.env.SITE_URL },
   metadata: read("data/metadata.json"),
   generatedAt: new Date().toISOString(),
 });
