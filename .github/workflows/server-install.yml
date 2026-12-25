@@ -2,7 +2,7 @@ name: Test server install
 # Runs the real installer on a clean Ubuntu machine: systemd service, nginx site and a second, quiet run.
 on:
   pull_request:
-    paths: ["server/**", "scripts/**", "assets/shared.mjs", ".github/workflows/server-install.yml"]
+    paths: ["server/**", "scripts/**", "assets/**", "index.html", ".github/workflows/server-install.yml"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -53,6 +53,16 @@ jobs:
       - name: Upgrade over the existing install
         run: |
           sudo ./server/install.sh --domain localhost --listen 127.0.0.1:8080
+          curl -fsS http://localhost:8080/ | grep -q 'assets/app.js?v='
+      - name: Upgrade command
+        run: |
+          printf 'localhost\n127.0.0.1:8080\n/var/www/localhost\n' | diff - /opt/rust-reference/options
+          test "$(stat -c '%U %a' /opt/rust-reference/bin/upgrade)" = "root 755"
+          # Take the code from this checkout instead of the main branch.
+          git checkout -q -B main
+          sudo git config --system --add safe.directory '*'
+          sudo sed -i "s#^REPOSITORY=.*#REPOSITORY=file://$PWD#" /opt/rust-reference/bin/upgrade
+          sudo /opt/rust-reference/bin/upgrade
           curl -fsS http://localhost:8080/ | grep -q 'assets/app.js?v='
       - name: Refuse a folder that holds another site
         run: |

@@ -83,6 +83,11 @@ systemctl stop rust-reference.timer rust-reference.service 2>/dev/null || true
 rm -rf "$HOME_DIR/app"
 mv "$HOME_DIR/app.new" "$HOME_DIR/app"
 
+# The upgrade command repeats this install with the same options.
+printf '%s\n' "$DOMAIN" "$LISTEN" "$DIR" > "$HOME_DIR/options"
+install -m 755 "$SOURCE/server/upgrade.sh" "$HOME_DIR/bin/upgrade.new"
+mv "$HOME_DIR/bin/upgrade.new" "$HOME_DIR/bin/upgrade"
+
 if [ ! -e "$SETTINGS" ]; then
   printf '# Address of the site, used for picture links in the JSON API.\nSITE_URL=https://%s/\n' "$DOMAIN" > "$SETTINGS"
 fi
@@ -133,6 +138,7 @@ cat <<DONE
 
 Done. The site is in $DIR and answers on $LISTEN for $DOMAIN and checks for updates every 15 minutes.
   Update now:   sudo systemctl start rust-reference
+  New code:     sudo $HOME_DIR/bin/upgrade
   See the log:  journalctl -u rust-reference -n 50
   Next check:   systemctl list-timers rust-reference.timer
 DONE

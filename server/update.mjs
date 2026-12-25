@@ -68,7 +68,7 @@ const saved = join(STATE, "data.next");
 if (!existsSync(DATA) && existsSync(saved)) renameSync(saved, DATA);
 if (!existsSync(DATA)) cpSync(join(APP, "data"), DATA, { recursive: true });
 const statePath = join(STATE, "state.json"), indexPath = join(STATE, "pictures.json"), versionsPath = join(DATA, "versions.json");
-const state = readJson(statePath, { build: 0 });
+const state = readJson(statePath, { build: 224 }); // carries on from the last GitHub Pages build
 const code = codeVersion();
 const now = Date.now();
 

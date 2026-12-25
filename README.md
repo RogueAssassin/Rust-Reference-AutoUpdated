@@ -1,6 +1,6 @@
 # Rust Reference AutoUpdated
 
-A searchable GitHub Pages reference for Rust server metadata, mirrored automatically from Carbon's public metadata API and Rustlas's public API, with item pictures and a static JSON API.
+The source of [api.roguegaming.com.au](https://api.roguegaming.com.au/): a searchable reference for Rust server metadata, mirrored automatically from Carbon's public metadata API and Rustlas's public API, with item pictures and a static JSON API.
 
 ## What's on the site
 
@@ -15,7 +15,7 @@ A searchable GitHub Pages reference for Rust server metadata, mirrored automatic
 
 ## JSON API
 
-Everything is plain JSON served by GitHub Pages (CORS enabled, no key).
+Everything is plain JSON (CORS enabled, no key).
 
 | Path | Contents |
 | --- | --- |
@@ -31,26 +31,25 @@ Everything is plain JSON served by GitHub Pages (CORS enabled, no key).
 | `data/changelog.json` | Records added, removed and changed by each sync |
 | `data/images.json` | Picture URL templates and the items that need the fallback host or have no picture |
 
-The `api/v1` files are generated at deploy time by `scripts/build.mjs` and are not committed.
+The `api/v1` files are generated on the server by `scripts/build.mjs` and are not committed.
 
 ## How updating works
 
-The **Sync and deploy** workflow runs every six hours, on every push to `main`, and on demand. It:
+The website runs on our own server. A timer there checks for new Rust, Oxide and Carbon versions every 15 minutes, and refreshes everything else when Rust updates or at least every six hours:
 
-1. Runs `scripts/sync.mjs`, which downloads all six datasets, validates them, and only then writes anything. A dataset that shrinks by more than half is rejected as a broken upstream response.
-2. Runs `scripts/atlas.mjs`, which adds loot tables, item stats, release dates, test-branch changes and records Carbon does not list, from [Rustlas's public API](https://rustlas.com/api/docs/). It only downloads when a game build changed, and an outage there never blocks the rest.
-3. Runs `scripts/versions.mjs`, which reads the Rust server's Steam branches and the Oxide and Carbon releases on GitHub.
-4. Commits `data/` if records actually changed. Upstream reordering alone is ignored.
-5. Runs `scripts/build.mjs` to generate `api/v1`.
-6. Publishes the site from a separate `deploy` job, so a failed deploy can be re-run without re-syncing.
+1. `scripts/versions.mjs` reads the Rust server's Steam branches and the Oxide and Carbon releases on GitHub.
+2. `scripts/sync.mjs` downloads all six Carbon datasets, validates them, and only then writes anything. A dataset that shrinks by more than half is rejected as a broken upstream response.
+3. `scripts/atlas.mjs` adds loot tables, item stats, release dates, test-branch changes and records Carbon does not list, from [Rustlas's public API](https://rustlas.com/api/docs/). It only downloads when a game build changed, and an outage there never blocks the rest.
+4. `server/pictures.mjs` stores new and changed item pictures.
+5. `scripts/build.mjs` generates `api/v1`, and `server/update.mjs` switches the live site to the finished copy.
 
-Sync and deploy share one workflow because commits pushed by `GITHUB_TOKEN` do not trigger other workflows.
+Installation, upgrades and rollback are described in [server/README.md](server/README.md).
 
-Older versions of each dataset are available through the git history of `data/current/`.
+The **Sync data** workflow on GitHub also runs once a day and commits changed records, so older versions of each dataset are available through the git history of `data/current/`. **Test server install** runs the installer on a clean Ubuntu machine for every pull request that touches the site.
 
 ## Item pictures
 
-Pictures are linked from Carbon's CDN, falling back to Facepunch's file host for items Carbon does not have. `data/images.json` records which items need the fallback and which have no picture; the sync re-checks those whenever the item list changes.
+The server keeps its own WebP copies in 512 and 128 px, so visitors load nothing from other hosts. The originals come from Carbon's CDN, or Facepunch's file host for items Carbon does not have; a local checkout links to those directly. `data/images.json` records which items need the fallback and which have no picture; the sync re-checks those whenever the item list changes.
 
 ## Running locally
 
@@ -62,14 +61,6 @@ node scripts/atlas.mjs
 node scripts/versions.mjs
 node scripts/build.mjs
 ```
-
-## Running it on your own server
-
-`server/` installs the site on a Linux server with systemd and nginx. It checks for new Rust, Oxide and Carbon versions every 15 minutes and stores its own compressed copies of the item pictures. See [server/README.md](server/README.md).
-
-## GitHub Pages
-
-In repository **Settings → Pages**, set **Source** to **GitHub Actions**.
 
 ## Upstream
 
