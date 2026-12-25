@@ -3,6 +3,7 @@
 # server/install.sh puts this at /opt/rust-reference/bin/upgrade. It takes no arguments on purpose,
 # so it can be allowed in sudoers without allowing anything else.
 set -euo pipefail
+export HOME=/root # not the caller's git settings
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 REPOSITORY=https://github.com/RogueAssassin/Rust-Reference-AutoUpdated.git
 main() {
@@ -11,6 +12,7 @@ main() {
   local domain listen dir temp
   { read -r domain; read -r listen; read -r dir; } < /opt/rust-reference/options
   temp="$(mktemp -d)"
+  # shellcheck disable=SC2064 # filled in now on purpose: temp is local and gone when the trap runs
   trap "rm -rf '$temp'" EXIT
   git clone --quiet --depth 1 --branch main "$REPOSITORY" "$temp/source"
   echo "Installing $(git -C "$temp/source" log -n 1 --format='%h %s')"

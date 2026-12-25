@@ -9,11 +9,11 @@
 //             public      link to the live release (the web server's root)
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { closeSync, cpSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { imageUrl } from "../assets/shared.mjs";
-import { dropOldBranches, pendingBranches, readBranch } from "../scripts/gamefiles.mjs";
+import { dropOldBranches, pendingBranches, readBranch, tidyGameFolder } from "../scripts/gamefiles.mjs";
 import { fetchVersions } from "../scripts/versions.mjs";
 import { fileNames, syncPictures } from "./pictures.mjs";
 
@@ -26,9 +26,20 @@ const HOUR = 3_600_000;
 const KEEP_RELEASES = 3;
 
 const DATA = join(STATE, "data"), WORK = join(STATE, "work"), RELEASES = join(STATE, "releases"), PICTURES = join(STATE, "pictures"), GAME = join(STATE, "game");
-const readJson = (path, fallback) => (existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : fallback);
+/** A damaged file counts as missing, so it can never stop all later updates. */
+const readJson = (path, fallback) => {
+  if (!existsSync(path)) return fallback;
+  try { return JSON.parse(readFileSync(path, "utf8")) ?? fallback; } catch (error) {
+    console.warn(`${path} is damaged and is made again (${error.message}).`);
+    return fallback;
+  }
+};
 const writeJson = (path, value) => {
-  writeFileSync(`${path}.tmp`, JSON.stringify(value, null, 2) + "\n");
+  const file = openSync(`${path}.tmp`, "w");
+  try {
+    writeFileSync(file, JSON.stringify(value, null, 2) + "\n");
+    fsyncSync(file); // on disk before it takes the place of the old one
+  } finally { closeSync(file); }
   renameSync(`${path}.tmp`, path);
 };
 const remove = (path) => rmSync(path, { recursive: true, force: true });
@@ -64,14 +75,27 @@ function tidyPictures() {
   for (const file of readdirSync(PICTURES)) if (!used.has(file)) remove(join(PICTURES, file));
 }
 
+const liveRelease = () => { try { return basename(readlinkSync(join(STATE, "public"))); } catch { return null; } };
+
 mkdirSync(RELEASES, { recursive: true });
-const saved = join(STATE, "data.next");
-// An earlier run was cut off between its last two renames: the finished copy is still there.
-if (!existsSync(DATA) && existsSync(saved)) renameSync(saved, DATA);
+mkdirSync(PICTURES, { recursive: true });
+mkdirSync(GAME, { recursive: true });
+const saved = join(STATE, "data.next"), replaced = join(STATE, "data.old"), seed = join(STATE, "data.seed");
+// An earlier run was cut off while swapping the data: finish that first.
+if (!existsSync(DATA)) for (const copy of [saved, replaced]) if (!existsSync(DATA) && existsSync(copy)) renameSync(copy, DATA);
+// Then clear whatever a cut-off run left behind. Nothing here is in use: runs never overlap.
+for (const path of [WORK, saved, replaced, seed, join(STATE, "public.next")]) remove(path);
+for (const folder of [STATE, DATA, PICTURES]) {
+  if (existsSync(folder)) for (const name of readdirSync(folder)) if (name.endsWith(".tmp")) remove(join(folder, name));
+}
+tidyGameFolder(GAME);
 // The data that came with the code replaces the server's own only when its format is newer.
 const schema = (folder) => readJson(join(folder, "metadata.json"), {}).schema ?? 0;
 if (existsSync(DATA) && schema(DATA) < schema(join(APP, "data"))) remove(DATA);
-if (!existsSync(DATA)) cpSync(join(APP, "data"), DATA, { recursive: true });
+if (!existsSync(DATA)) {
+  cpSync(join(APP, "data"), seed, { recursive: true }); // a half-made copy never gets the real name
+  renameSync(seed, DATA);
+}
 const statePath = join(STATE, "state.json"), indexPath = join(STATE, "pictures.json"), versionsPath = join(DATA, "versions.json");
 const state = readJson(statePath, { build: 224 }); // carries on from the last GitHub Pages build
 const code = codeVersion();
@@ -79,7 +103,6 @@ const now = Date.now();
 
 // 1. Version numbers are three small requests, so they are checked on every run.
 const { versions, changed, failed } = await fetchVersions(readJson(versionsPath, {}));
-mkdirSync(GAME, { recursive: true });
 const branches = versions.rust ?? [];
 const pending = TOOLS ? pendingBranches(GAME, TOOLS, branches) : [];
 // Publish an install or upgrade straight away; the download of the game files waits for the next run.
@@ -100,6 +123,12 @@ if (!reasons.length) {
   // The page shows when the last check was.
   const path = join(STATE, "public/data/metadata.json"), metadata = readJson(path, null);
   if (metadata && !failed.includes("rust")) writeJson(path, { ...metadata, checked_at: new Date().toISOString() });
+  if (metadata) writeJson(join(STATE, "public/data/versions.json"), versions);
+  writeJson(versionsPath, versions);
+  if (now - Date.parse(versions.checked.rust ?? 0) > 24 * HOUR) {
+    console.error("The Rust version could not be checked for more than a day.");
+    process.exit(1); // shows up in systemctl --failed
+  }
   console.log("Nothing new.");
   process.exit(0);
 }
@@ -159,7 +188,8 @@ const items = readJson(join(WORK, "data/current/items.json"), []).map((item) => 
 const upcoming = readJson(join(WORK, "data/atlas/branches.json"), { branches: [] }).branches.flatMap((branch) => branch.changes.items.added.map((item) => item.key));
 const wanted = new Map([...new Set([...items, ...upcoming])].map((name) => [name, imageUrl(name, images)]).filter(([, url]) => url));
 const index = readJson(indexPath, {});
-const pictures = await syncPictures({ dir: PICTURES, wanted, index, limit: PICTURES_PER_RUN });
+const pictures = await syncPictures({ dir: PICTURES, wanted, index, limit: PICTURES_PER_RUN, root: WORK });
+for (const name of Object.keys(index)) if (!wanted.has(name)) delete index[name];
 writeJson(indexPath, index);
 console.log(`Pictures: ${pictures.added} new, ${pictures.failed} failed, ${pictures.waiting} left for the next run.`);
 if (state.waiting && reasons.length === 1 && !pictures.added) {
@@ -174,11 +204,13 @@ remove(saved);
 cpSync(join(WORK, "data"), saved, { recursive: true }); // before the build stamps the published copy
 const published = { missing: images.missing ?? [] };
 published.local = Object.fromEntries([...wanted.keys()]
-  .filter((name) => index[name] && fileNames(name, index[name].hash).every((file) => existsSync(join(PICTURES, file)))).map((name) => [name, index[name].hash]));
+  .filter((name) => index[name]?.hash && fileNames(name, index[name].hash).every((file) => existsSync(join(PICTURES, file)))).map((name) => [name, index[name].hash]));
 writeFileSync(join(WORK, "data/images.json"), JSON.stringify(published));
-const build = state.build + 1;
+// Counted from the folders too, so a lost state file never reuses the number of the live release.
+const build = Math.max(state.build, ...readdirSync(RELEASES).map(Number).filter(Number.isInteger)) + 1;
 run("build.mjs", 5, { GITHUB_RUN_NUMBER: String(build), GITHUB_SHA: "" });
 remove(join(WORK, "scripts"));
+remove(join(WORK, "assets/pictures")); // served from the shared pictures folder
 for (const path of ["index.html", "assets/app.js", "assets/style.css", "data/metadata.json", "data/versions.json", "api/v1/index.json"]) {
   if (!readFileSync(join(WORK, path)).length) throw new Error(`${path} is empty`);
 }
@@ -188,12 +220,13 @@ symlinkSync(join("..", "..", "pictures"), join(WORK, "pictures"), "dir");
 remove(join(RELEASES, String(build)));
 renameSync(WORK, join(RELEASES, String(build)));
 goLive(String(build));
-remove(DATA);
+renameSync(DATA, replaced);
 renameSync(saved, DATA);
+remove(replaced);
 writeJson(statePath, { build, code, synced, waiting: pictures.waiting, published: new Date().toISOString() });
 
 const old = readdirSync(RELEASES).map(Number).filter(Number.isInteger).sort((a, b) => b - a).slice(KEEP_RELEASES);
-for (const release of old) remove(join(RELEASES, String(release)));
+for (const release of old) if (String(release) !== liveRelease()) remove(join(RELEASES, String(release)));
 tidyPictures();
 console.log(`Published build ${build}.`);
 if (problems.length) {

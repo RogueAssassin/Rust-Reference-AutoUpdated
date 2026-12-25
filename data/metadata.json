@@ -1,6 +1,6 @@
 {
   "schema": 3,
-  "updated_at": "2026-12-18T13:14:42.000Z",
+  "updated_at": "2026-12-25T14:13:04.134Z",
   "source": "Rust Dedicated Server files",
   "rust_build": 27502668,
   "datasets": {
@@ -9,23 +9,23 @@
       "bytes": 890010,
       "sha256": "6a0ea0321a5c10b5e6961306b7a6f35b6c1ff0243d818c7dc3b1b1344bc246e4",
       "source": "Rust Dedicated Server files",
-      "changed": true,
+      "changed": false,
       "changed_at": "2026-12-25T13:31:09.383Z"
     },
     "blueprints": {
       "count": 674,
-      "bytes": 308070,
-      "sha256": "230f28b2d3e49677a879edff9fd47a3444d469e6375d913f871e7c8ed614925c",
+      "bytes": 320678,
+      "sha256": "6ba904be288b629ee5e787b95d3a4e7b3c3466df14c7f093437381e93b12767d",
       "source": "Rust Dedicated Server files",
       "changed": true,
-      "changed_at": "2026-12-25T13:31:09.383Z"
+      "changed_at": "2026-12-25T14:13:04.134Z"
     },
     "entities": {
       "count": 2439,
       "bytes": 534490,
       "sha256": "75bb06af4be38104cfa1be623df2649f51e7cac3b83b093f9721286973496748",
       "source": "Rust Dedicated Server files",
-      "changed": true,
+      "changed": false,
       "changed_at": "2026-12-25T13:31:09.383Z"
     },
     "prefabs": {
@@ -33,7 +33,7 @@
       "bytes": 3000073,
       "sha256": "dbff462f3f077f2b9f6e96748d39710acf4964dae0b11f29d1f819bf02df2f72",
       "source": "Rust Dedicated Server files",
-      "changed": true,
+      "changed": false,
       "changed_at": "2026-12-25T13:31:09.383Z"
     },
     "convars": {
@@ -41,7 +41,7 @@
       "bytes": 525844,
       "sha256": "bbf9e8948f00ab6271728b8203216673815a118370194ab8906fa4bfc7f459ee",
       "source": "Rust Dedicated Server files",
-      "changed": true,
+      "changed": false,
       "changed_at": "2026-12-25T13:31:09.383Z"
     },
     "commands": {
@@ -49,16 +49,11 @@
       "bytes": 151775,
       "sha256": "e95e5fb0985b90055c7dcaf4f039fd0150476269e744da69a7b3f01a2f92676f",
       "source": "Rust Dedicated Server files",
-      "changed": true,
+      "changed": false,
       "changed_at": "2026-12-25T13:31:09.383Z"
     }
   },
   "changed_datasets": [
-    "items",
-    "blueprints",
-    "entities",
-    "prefabs",
-    "convars",
-    "commands"
+    "blueprints"
   ]
 }

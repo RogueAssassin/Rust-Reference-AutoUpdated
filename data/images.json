@@ -22,8 +22,22 @@
     "rock.sculptable",
     "rock.sculptable.ice",
     "tattoochair",
+    "test.new",
     "vehicle.chassis",
     "vehicle.module",
+    "vest.metal.cobalt"
+  ],
+  "own": [
+    "box.hazmat.large",
+    "door.double.hinged.metal.founders",
+    "door.hinged.metal.founders",
+    "hat.nutcracker",
+    "hazmat.door.hinged.metal",
+    "hazmat.pickaxe",
+    "lock.code.cobalt",
+    "rock.sculptable",
+    "rock.sculptable.ice",
+    "tattoochair",
     "vest.metal.cobalt"
   ]
 }

@@ -20,7 +20,18 @@ const FILES = [
   String.raw`regex:^RustDedicated_Data/Managed/[^/]+\.dll$`,
 ];
 const RETRY = 3_600_000;
-const readJson = (path, fallback) => (existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : fallback);
+// A file cut short by a full disk or a power cut counts as missing: the build is then simply read again.
+const readJson = (path, fallback) => {
+  try { return JSON.parse(readFileSync(path, "utf8")) ?? fallback; } catch { return fallback; }
+};
+const writeJson = (path, value) => {
+  writeFileSync(`${path}.tmp`, JSON.stringify(value) + "\n");
+  renameSync(`${path}.tmp`, path);
+};
+/** Whatever an interrupted run left behind. */
+export function tidyGameFolder(folder) {
+  for (const name of ["next", "listing", "files.txt", "failed.json.tmp"]) rmSync(join(folder, name), { recursive: true, force: true });
+}
 
 /** `branches` is versions.rust: [{ id, build, updated }]. Lists the ones to read, the live game first. */
 export function pendingBranches(folder, tools, branches) {
@@ -58,16 +69,26 @@ export function readBranch(folder, tools, { id, build, updated }) {
       const lists = readdirSync(listing).filter((name) => /^manifest_.*\.txt$/.test(name)).map((name) => readFileSync(join(listing, name), "utf8"));
       unsupported = lists.length > 0 && !lists.some((text) => /Bundles[\\/]shared[\\/]content\.bundle/.test(text));
       if (!unsupported) run("downloader/DepotDownloader.dll", args, 40, ["ignore", "pipe", "pipe"]);
+      rmSync(listing, { recursive: true, force: true });
     } catch (error) {
       const output = String(error.stdout ?? "").trim().split(/\r?\n/).slice(-4).join(" | ");
       throw new Error(`the download failed (${output || error.message})`);
     }
-    rmSync(listing, { recursive: true, force: true });
-    if (unsupported) throw new Error("this build stores the game in a format that cannot be read yet");
-    rmSync(next, { recursive: true, force: true });
-    mkdirSync(next);
-    run("reader/RustGameData.dll", [files, next], 10, ["ignore", "ignore", "inherit"]);
-    writeFileSync(join(next, "build.json"), JSON.stringify({ build: Number(build), updated, reader }) + "\n");
+    if (unsupported) {
+      rmSync(target, { recursive: true, force: true }); // its last readable build says nothing about this one
+      throw new Error("this build stores the game in a format that cannot be read yet");
+    }
+    const read = () => {
+      rmSync(next, { recursive: true, force: true });
+      mkdirSync(next);
+      run("reader/RustGameData.dll", [files, next], 10, ["ignore", "ignore", "pipe"]);
+    };
+    try { read(); } catch {
+      // A damaged file on disk looks unchanged to Steam's downloader: have it check every file, then try once more.
+      run("downloader/DepotDownloader.dll", [...args, "-validate"], 40, ["ignore", "pipe", "pipe"]);
+      read();
+    }
+    writeJson(join(next, "build.json"), { build: Number(build), updated, reader });
     rmSync(target, { recursive: true, force: true });
     renameSync(next, target);
     delete failed[id];
@@ -75,7 +96,8 @@ export function readBranch(folder, tools, { id, build, updated }) {
     failed[id] = { build, reader, at: new Date().toISOString(), ...(unsupported && { unsupported }) };
     throw error;
   } finally {
-    writeFileSync(failedPath, JSON.stringify(failed) + "\n");
+    writeJson(failedPath, failed);
+    tidyGameFolder(folder);
   }
 }
 
@@ -84,7 +106,7 @@ export function dropOldBranches(folder, branches) {
   const snapshots = join(folder, "snapshots"), failedPath = join(folder, "failed.json");
   if (!existsSync(snapshots) || !branches.length) return;
   const failed = Object.entries(readJson(failedPath, {})).filter(([id]) => branches.some((b) => b.id === id));
-  writeFileSync(failedPath, JSON.stringify(Object.fromEntries(failed)) + "\n");
+  writeJson(failedPath, Object.fromEntries(failed));
   for (const id of readdirSync(snapshots)) if (!branches.some((b) => b.id === id)) rmSync(join(snapshots, id), { recursive: true, force: true });
 }
 

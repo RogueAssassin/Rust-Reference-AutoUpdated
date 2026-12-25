@@ -30,6 +30,26 @@ sealed class Items
             byAsset[asset.Key] = Reference(data);
         }
         foreach (var (_, data) in definitions) Add(data);
+        AddResearchCosts();
+    }
+
+    readonly Dictionary<string, (int Rarity, bool Starter, bool Researchable)> research = [];
+
+    /// <summary>A skin is researched as its base item. Null means a research table refuses it.</summary>
+    void AddResearchCosts()
+    {
+        if (code.ResearchCosts() is not { } costs)
+        {
+            Console.Error.WriteLine("Research costs could not be read from this build and are left out.");
+            return;
+        }
+        var bases = All.ToDictionary(i => (string)i["ShortName"]!, i => (i["RedirectOf"] as Dictionary<string, object?>)?["ShortName"] as string);
+        foreach (var blueprint in Blueprints)
+        {
+            var name = (string)((Dictionary<string, object?>)blueprint["Item"]!)["ShortName"]!;
+            blueprint["ResearchCost"] = !research.TryGetValue(bases[name] ?? name, out var rule) ? null
+                : rule.Starter ? costs.Default : rule.Researchable ? costs.ByRarity[rule.Rarity] : null;
+        }
     }
 
     // A few entries hold an untranslated token such as "#clothingmannequin".
@@ -96,7 +116,9 @@ sealed class Items
         } : null;
         All.Add(item);
 
-        if (Mod("ItemBlueprint") is { } bp && bp["userCraftable"].AsBool) Blueprints.Add(new()
+        var bp = Mod("ItemBlueprint");
+        if (bp is not null) research[shortName] = (d["rarity"].AsInt, bp["defaultBlueprint"].AsBool, bp["isResearchable"].AsBool);
+        if (bp is not null && bp["userCraftable"].AsBool) Blueprints.Add(new()
         {
             ["Ingredients"] = bp["ingredients.Array"].Children
                 .Select(i => new { Item = Item(file, i["itemDef"]), Amount = Json.Number(i["amount"]) }).Where(i => i.Item is not null).ToArray(),
