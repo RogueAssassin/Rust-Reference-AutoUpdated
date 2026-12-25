@@ -65,7 +65,18 @@ journalctl -u rust-reference -n 50           # see what the last runs did
 systemctl list-timers rust-reference.timer   # when the next check is
 ```
 
-**Upgrade the code:** clone into `/tmp` and run the same install command again. Data, settings and the nginx site are kept. The server never installs new code by itself.
+**Upgrade the code** to the newest version on `main`, keeping data, settings and the nginx site. The server never does this by itself.
+
+```bash
+sudo /opt/rust-reference/bin/upgrade
+```
+
+**Allow one user to upgrade and update without a password**, and nothing else. Replace `USER`. Anyone who can push to `main` then controls what this runs as root.
+
+```bash
+echo 'USER ALL=(root) NOPASSWD: /opt/rust-reference/bin/upgrade "", /usr/bin/systemctl start rust-reference' | sudo tee /etc/sudoers.d/rust-reference
+sudo chmod 440 /etc/sudoers.d/rust-reference && sudo visudo -c
+```
 
 **Go back to the previous build** (until the next update):
 
@@ -80,6 +91,7 @@ sudo ln -sfn releases/NUMBER /var/www/DOMAIN/public
 sudo systemctl disable --now rust-reference.timer
 sudo rm /etc/systemd/system/rust-reference.{service,timer} /etc/rust-reference.env
 sudo rm -f /etc/nginx/sites-enabled/rust-reference /etc/nginx/sites-available/rust-reference /etc/nginx/conf.d/rust-reference.conf
+sudo rm -f /etc/sudoers.d/rust-reference
 sudo rm -r /opt/rust-reference /var/www/DOMAIN
 sudo systemctl daemon-reload && sudo systemctl reload nginx
 sudo userdel rust-reference

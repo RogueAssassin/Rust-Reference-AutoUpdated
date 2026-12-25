@@ -1,0 +1,43 @@
+name: Sync data
+# Keeps the datasets and their history in git. The website itself runs on our own server and updates
+# there (see server/README.md); a new server install starts from this copy.
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: sync-data
+  cancel-in-progress: false
+jobs:
+  sync:
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Synchronize and validate metadata
+        run: node scripts/sync.mjs
+      - name: Add loot, stats and upcoming changes from Rustlas
+        # An extra on top of Carbon's data: an outage there keeps the previous files.
+        continue-on-error: true
+        timeout-minutes: 10
+        run: node scripts/atlas.mjs
+      - name: Check Rust, Oxide and Carbon versions
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/versions.mjs
+      - name: Commit changed metadata
+        # Preview builds change daily, so new version numbers alone are not worth a commit.
+        run: |
+          git config user.name "rust-reference-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/
+          git diff --cached --quiet -- . ':!data/versions.json' && exit 0
+          git commit -m "data: synchronize Rust metadata"
+          git push

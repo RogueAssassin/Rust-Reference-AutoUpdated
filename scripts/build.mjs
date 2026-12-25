@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Generates the derived, read-only JSON API under api/v1 from data/current.
-// The output is not committed; the Pages workflow runs this right before publishing.
+// The output is not committed; server/update.mjs runs this right before publishing.
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -31,7 +31,7 @@ for (const [path, value] of Object.entries(files)) {
 // Published copy only: lets the site show when upstream was last checked, without a commit.
 const metadata = read("data/metadata.json");
 metadata.checked_at = new Date().toISOString();
-// The footer shows this as "v1.<run>". Outside Actions there is no run number, so it is left out.
+// The footer shows this as "v1.<run>". server/update.mjs passes its build counter; without one it is left out.
 const run = Number(process.env.GITHUB_RUN_NUMBER);
 if (Number.isInteger(run) && run > 0) {
   metadata.build = { number: run, commit: (process.env.GITHUB_SHA ?? "").slice(0, 7) || null, built_at: metadata.checked_at };
