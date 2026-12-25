@@ -122,7 +122,10 @@ fi
 
 # Ask for the page the way visitors will: an address shared with other sites could answer with one of those.
 CHECK="$LISTEN"; [ "$LISTEN" != "$PORT" ] || CHECK="127.0.0.1:$PORT"
-if ! curl -fsS -m 10 -H "Host: $DOMAIN" "http://$CHECK/" | grep '<title>Rogue Rust Reference</title>' >/dev/null; then
+answers() { curl -fsS -m 5 -H "Host: $DOMAIN" "http://$CHECK/" 2>/dev/null | grep '<title>Rogue Rust Reference</title>' >/dev/null; }
+# nginx reloads in the background, so its previous setup can still answer for a moment.
+for _ in 1 2 3 4 5 6 7 8 9 10; do answers && break; sleep 1; done
+if ! answers; then
   echo "Warning: http://$CHECK/ does not answer with this site for $DOMAIN. Check $SITE before sending visitors to it." >&2
 fi
 
