@@ -60,7 +60,8 @@ export function pendingBranches(folder, tools, branches) {
   const reader = readFileSync(join(tools, "version"), "utf8").trim(), failed = readJson(join(folder, "failed.json"), {});
   return branches.filter(({ id, build }) => {
     const have = readJson(join(folder, "snapshots", id, "build.json"), {});
-    if (String(have.build) === String(build) && have.reader === reader) return false;
+    // A snapshot from before engines were recorded is read once more.
+    if (String(have.build) === String(build) && have.reader === reader && have.engine) return false;
     const last = failed[id];
     return !(last && last.build === build && last.reader === reader && (last.unsupported || Date.now() - Date.parse(last.at) < RETRY));
   }).sort((a, b) => (b.id === "public") - (a.id === "public"));
@@ -121,7 +122,7 @@ export function readBranch(folder, tools, { id, build, updated }) {
       run("downloader/DepotDownloader.dll", [...args, "-validate"], 40, ["ignore", "pipe", "pipe"]);
       read();
     }
-    writeJson(join(next, "build.json"), { build: Number(build), updated, reader });
+    writeJson(join(next, "build.json"), { build: Number(build), updated, reader, engine: ferrite ? "ferrite" : "unity" });
     rmSync(target, { recursive: true, force: true });
     renameSync(next, target);
     if (id === "public" && !ferrite) cpSync(join(files, "Bundles/items"), join(folder, "names"), { recursive: true });

@@ -8,13 +8,8 @@ import { pathToFileURL } from "node:url";
 // The timer retries every 15 minutes: one message per outage is enough to act on.
 export const QUIET_HOURS = 6;
 
-export async function alert({ webhook, site, folder, now = Date.now(), send = fetch }) {
-  if (!webhook) return "no webhook";
-  const last = join(folder, "last-alert");
-  let sent = 0;
-  try { sent = Number(readFileSync(last, "utf8")) || 0; } catch { /* none sent yet */ }
-  if (now - sent < QUIET_HOURS * 3600_000) return "already sent";
-  const content = `An update of ${site || "the Rust reference site"} failed on ${hostname()}. The site keeps its last good data.\nSee why: \`journalctl -u rust-reference -n 50\``;
+/** Sends one message to a Discord webhook. */
+export async function post(webhook, content, send, setting) {
   let response;
   try {
     response = await send(webhook, {
@@ -25,9 +20,19 @@ export async function alert({ webhook, site, folder, now = Date.now(), send = fe
     });
   } catch {
     // The reason can quote the address, which is a secret and must not reach the log.
-    throw new Error("The alert could not be sent. Check ALERT_WEBHOOK and the connection.");
+    throw new Error(`The message could not be sent. Check ${setting} and the connection.`);
   }
-  if (!response.ok) throw new Error(`The alert was refused with status ${response.status}.`);
+  if (!response.ok) throw new Error(`The message was refused with status ${response.status}.`);
+}
+
+export async function alert({ webhook, site, folder, now = Date.now(), send = fetch }) {
+  if (!webhook) return "no webhook";
+  const last = join(folder, "last-alert");
+  let sent = 0;
+  try { sent = Number(readFileSync(last, "utf8")) || 0; } catch { /* none sent yet */ }
+  if (now - sent < QUIET_HOURS * 3600_000) return "already sent";
+  const content = `An update of ${site || "the Rust reference site"} failed on ${hostname()}. The site keeps its last good data.\nSee why: \`journalctl -u rust-reference -n 50\``;
+  await post(webhook, content, send, "ALERT_WEBHOOK");
   writeFileSync(last, String(now));
   return "sent";
 }

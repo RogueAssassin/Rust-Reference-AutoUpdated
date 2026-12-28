@@ -56,7 +56,7 @@ The first run publishes the data that came with the code and fetches all item pi
 | `/var/www/DOMAIN/steam` | The Steam sign-in, only when `steam-login` was used |
 | `/var/www/DOMAIN/game` | The Rust server files it reads, and what was read from each branch |
 | `/opt/rust-reference` | The code, Node.js and the game file tools with .NET |
-| `/etc/rust-reference.env` | Settings: `SITE_URL`, and optionally `PICTURES_PER_RUN` to limit downloads and `ALERT_WEBHOOK` for failure messages. Only root can read it |
+| `/etc/rust-reference.env` | Settings: `SITE_URL`, and optionally `PICTURES_PER_RUN` to limit downloads `ALERT_WEBHOOK` for failure messages and `NEWS_WEBHOOK` for news posts. Only root can read it |
 | `/etc/nginx/sites-available/rust-reference` | The nginx site (`conf.d/rust-reference.conf` where nginx has no `sites-enabled`) |
 
 ## Everyday commands
@@ -75,6 +75,8 @@ sudo systemctl start rust-reference-alert       # sends the failure message once
 ```
 
 A failed run then posts one message, and at most one every six hours while it keeps failing. To send the test again sooner, remove `/var/lib/rust-reference-alert/last-alert`. Anyone with the address can post to that channel, so keep it private.
+
+**Post news to Discord.** Make a second webhook, in the channel your players read, and add it to the settings file as `NEWS_WEBHOOK=ADDRESS`. The next update (`sudo systemctl start rust-reference`) posts a first message to show it works. After that it posts only when there is a new live Rust build, a new Oxide or Carbon release, new items, or items first seen on a test branch.
 
 **Upgrade the code** to the newest version on `main`, keeping data, settings and the nginx site. The server never does this by itself.
 

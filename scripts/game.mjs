@@ -236,7 +236,10 @@ const branches = readdirSync(snapshots, { withFileTypes: true }).filter((d) => d
 }).filter(Boolean);
 // Builds in a format that cannot be read yet, such as the ones on Rust's new engine.
 const unreadable = Object.entries(readJson(join(snapshots, "..", "failed.json"), {})).filter(([, f]) => f.unsupported).map(([id]) => id).sort();
-compact("branches", { public: live.build, updated: live.updated, unreadable, branches: branches.sort((a, b) => b.updated.localeCompare(a.updated)) });
+// Which engine each branch that has been read runs on.
+const engines = Object.fromEntries(readdirSync(snapshots, { withFileTypes: true }).filter((d) => d.isDirectory())
+  .map((d) => [d.name, readJson(join(snapshots, d.name, "build.json"), {}).engine]).filter(([, engine]) => engine).sort());
+compact("branches", { public: live.build, updated: live.updated, engines, unreadable, branches: branches.sort((a, b) => b.updated.localeCompare(a.updated)) });
 
 // Unreleased items count too: their pictures sometimes appear before the update does.
 const known = readJson(join(DATA, "images.json"), { fallback: [], missing: [] });
