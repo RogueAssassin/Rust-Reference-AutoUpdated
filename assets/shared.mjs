@@ -87,6 +87,42 @@ export function usedInIndex(blueprints) {
 }
 
 /**
+ * What one craft of `recipe` takes when every part that can be crafted is crafted too.
+ * `blueprints` maps a shortname to its blueprint. Parts are made in whole batches, counted once
+ * across the whole recipe. Returns [shortname, amount] pairs, largest first.
+ */
+export function rawCost(recipe, blueprints) {
+  const recipeFor = (name) => {
+    const bp = blueprints.get(name);
+    return bp?.UserCraftable && bp.Ingredients?.length && bp.CraftAmount > 0 ? bp : null;
+  };
+  // Every part comes after all the recipes that use it, so it is rounded to batches only once.
+  const order = [], seen = new Set();
+  const visit = (name) => {
+    if (seen.has(name)) return;
+    seen.add(name);
+    for (const g of recipeFor(name)?.Ingredients ?? []) visit(g.Item.ShortName);
+    order.unshift(name);
+  };
+  const root = recipe.Item.ShortName;
+  seen.add(root);
+  for (const g of recipe.Ingredients ?? []) visit(g.Item.ShortName);
+
+  const needed = new Map(), raw = new Map(), done = new Set([root]);
+  const add = (map, name, amount) => map.set(name, (map.get(name) ?? 0) + amount);
+  // A recipe that leads back to one already counted stops there instead of going round.
+  const take = (g, batches) => add(done.has(g.Item.ShortName) ? raw : needed, g.Item.ShortName, g.Amount * batches);
+  for (const g of recipe.Ingredients ?? []) take(g, 1);
+  for (const name of order) {
+    done.add(name);
+    const amount = needed.get(name), bp = recipeFor(name);
+    if (!bp) add(raw, name, amount);
+    else for (const g of bp.Ingredients) take(g, Math.ceil(amount / bp.CraftAmount));
+  }
+  return [...raw].sort((a, b) => b[1] - a[1]);
+}
+
+/**
  * Compare two versions of a dataset. Returns null when nothing but ordering changed,
  * otherwise { before, after, added, removed, changed: [{ key, fields, values? }] }.
  * `values` maps a field to [old, new] when both sides are short scalars, so the
