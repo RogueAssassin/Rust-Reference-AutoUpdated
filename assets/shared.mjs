@@ -123,6 +123,19 @@ export function rawCost(recipe, blueprints) {
 }
 
 /**
+ * What recycling one undamaged item gives on average, as [shortname, amount] pairs.
+ * The game lists scrap for a 50% recycler and scales it from there; each other ingredient comes back
+ * as its share of one item times the efficiency, a fraction being the chance of one more.
+ */
+export function recycleOutput(bp, efficiency) {
+  const out = bp.ScrapFromRecycle > 0 ? [["scrap", bp.ScrapFromRecycle * efficiency / 0.5]] : [];
+  for (const g of bp.Ingredients ?? []) {
+    if (g.Item.ShortName !== "scrap") out.push([g.Item.ShortName, g.Amount / bp.CraftAmount * efficiency]);
+  }
+  return out;
+}
+
+/**
  * Compare two versions of a dataset. Returns null when nothing but ordering changed,
  * otherwise { before, after, added, removed, changed: [{ key, fields, values? }] }.
  * `values` maps a field to [old, new] when both sides are short scalars, so the

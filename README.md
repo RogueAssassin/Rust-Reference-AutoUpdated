@@ -26,7 +26,7 @@ Everything is plain JSON (CORS enabled, no key).
 | `api/v1/blueprints.json` | Blueprints with ingredients as shortname references |
 | `data/current/{dataset}.json` | Full datasets (`items`, `blueprints`, `entities`, `prefabs`, `convars`, `commands`) |
 | `data/metadata.json` | Counts, SHA-256 hashes and change timestamps per dataset |
-| `data/atlas/{file}.json` | `loot`, `stats`, `timeline`, `branches` and `monuments` |
+| `data/atlas/{file}.json` | `loot`, `stats`, `recyclers`, `timeline`, `branches` and `monuments` |
 | `data/versions.json` | Current Rust server, Oxide and Carbon versions with release dates |
 | `data/changelog.json` | Records added, removed and changed by each sync |
 | `data/images.json` | Picture URL templates and the items that need the fallback host or have no picture |

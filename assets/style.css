@@ -265,6 +265,14 @@ select:hover { border-color: var(--line-strong); color: var(--text); }
 .facts + .note { margin-bottom: 14px; }
 .chips + h3 { margin: 18px 0 4px; font-size: var(--fs-md); }
 h3 + .note { margin-bottom: 10px; }
+.yields { overflow-x: auto; }
+.yields table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
+.yields th, .yields td { padding: 8px 6px; border-bottom: 1px solid color-mix(in srgb, var(--muted) 22%, transparent); text-align: right; font-weight: 600; }
+.yields thead th { vertical-align: bottom; }
+.yields thead small { display: block; color: var(--muted); font-weight: 400; }
+.yields tr > :first-child { text-align: left; padding-left: 0; }
+.yields a { display: flex; align-items: center; gap: 8px; min-height: 36px; }
+.yields a > :first-child { flex: none; width: 32px; height: 32px; }
 .chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 8px; }
 .chip { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 8px 12px 8px 8px; border-radius: var(--r-md); background: var(--surface-2); color: inherit; }
 .chip:hover { background: var(--surface-3); text-decoration: none; }
