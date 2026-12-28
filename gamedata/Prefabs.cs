@@ -19,6 +19,9 @@ sealed class Prefabs
         entities = manifest["entities.Array"].Children.Select(e => e.AsString.ToLowerInvariant()).ToHashSet();
     }
 
+    /// <summary>The components on the top object of every prefab, filled by Scan.</summary>
+    public Dictionary<string, List<Asset>> Parts { get; } = [];
+
     public string? PathOf(AssetTypeValueField reference) => byGuid.GetValueOrDefault(reference["guid"].AsString);
     public uint IdOf(string path) => ids.GetValueOrDefault(path);
     /// <summary>Every prefab the game has an ID for, with the game's own components on its top object.</summary>
@@ -35,6 +38,7 @@ sealed class Prefabs
             {
                 var components = game.Components(scene, root).Where(c => c.Info.TypeId == (int)AssetClassID.MonoBehaviour)
                     .Select(c => (Class: game.ClassOf(c), Asset: c)).Where(c => c.Class != "").ToList();
+                Parts[path] = components.Select(c => c.Asset).ToList();
                 var id = IdOf(path);
                 if (id == 0) continue; // the game cannot refer to it over the network
                 var record = new { Type = (string?)null, Path = path, Name = Path.GetFileNameWithoutExtension(path), Components = components.Select(c => c.Class).ToArray(), ID = id };

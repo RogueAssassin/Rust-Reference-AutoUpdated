@@ -273,6 +273,12 @@ h3 + .note { margin-bottom: 10px; }
 .yields tr > :first-child { text-align: left; padding-left: 0; }
 .yields a { display: flex; align-items: center; gap: 8px; min-height: 36px; }
 .yields a > :first-child { flex: none; width: 32px; height: 32px; }
+.yields small { display: block; color: var(--muted); font-weight: 400; }
+.raid thead a { flex-direction: column; justify-content: flex-end; align-items: flex-end; gap: 4px; }
+.raid tbody th { width: 40%; }
+.raid td.best { color: #ff7a45; }
+.raid + .raid, .page > .panel + .panel { margin-top: 16px; }
+@media (max-width: 560px) { .raid tbody a > :first-child, .raid thead a span { display: none; } .yields.raid th, .yields.raid td { padding-inline: 4px; } }
 .chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 8px; }
 .chip { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 8px 12px 8px 8px; border-radius: var(--r-md); background: var(--surface-2); color: inherit; }
 .chip:hover { background: var(--surface-3); text-decoration: none; }
