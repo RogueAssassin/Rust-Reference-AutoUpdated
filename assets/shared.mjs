@@ -135,6 +135,20 @@ export function recycleOutput(bp, efficiency) {
   return out;
 }
 
+/** The explosives the raid tables list: the ones whose counts have been checked against the game. */
+export const RAID_TOOLS = ["explosive.timed", "ammo.rocket.basic", "explosive.satchel", "grenade.beancan"];
+
+/**
+ * How many of one explosive destroy an undamaged target from full health, hitting it directly.
+ * Damage and protection are listed by the game's damage type number; a protection of 1 stops that type.
+ * Null when it does no damage.
+ */
+export function raidHits(target, explosive) {
+  let damage = 0;
+  for (const [type, amount] of Object.entries(explosive.Damage)) damage += amount * (1 - Math.min(1, Math.max(-1, target.Protection[type] ?? 0)));
+  return damage > 0 ? Math.ceil(target.Health / damage - 1e-6) : null;
+}
+
 /**
  * Compare two versions of a dataset. Returns null when nothing but ordering changed,
  * otherwise { before, after, added, removed, changed: [{ key, fields, values? }] }.

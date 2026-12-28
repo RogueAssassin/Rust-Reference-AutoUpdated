@@ -35,6 +35,9 @@ sealed class Items
 
     readonly Dictionary<string, (int Rarity, bool Starter, bool Researchable)> research = [];
 
+    /// <summary>The prefabs an item places, is held as and shoots, by shortname.</summary>
+    public Dictionary<string, (string? Deployable, string? Held, string? Projectile, AssetTypeValueField? Splash)> Uses { get; } = [];
+
     /// <summary>A skin is researched as its base item. Null means a research table refuses it.</summary>
     void AddResearchCosts()
     {
@@ -115,6 +118,9 @@ sealed class Items
             SpoilItemId = spoiled?["Id"] ?? 0, SpoilItemShortName = spoiled?["ShortName"] ?? "",
         } : null;
         All.Add(item);
+        string? Path(string mod, string field) => Mod(mod) is { } found ? prefabs.PathOf(found[field]) : null;
+        Uses[shortName] = (Path("ItemModDeployable", "entityPrefab"), Path("ItemModEntity", "entityPrefab"), Path("ItemModProjectile", "projectileObject") ?? Path("ItemModProjectileSpawn", "projectileObject"),
+            Mod("ItemModProjectileRadialDamage"));
 
         var bp = Mod("ItemBlueprint");
         if (bp is not null) research[shortName] = (d["rarity"].AsInt, bp["defaultBlueprint"].AsBool, bp["isResearchable"].AsBool);

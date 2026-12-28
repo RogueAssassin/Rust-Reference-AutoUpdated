@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { diffDataset, imageUrl, isWipeDay, nextWipe, rawCost, recycleOutput } from "../assets/shared.mjs";
+import { diffDataset, imageUrl, isWipeDay, nextWipe, rawCost, recycleOutput, raidHits, RAID_TOOLS } from "../assets/shared.mjs";
 import { dropOldBranches, pendingBranches, tidyGameFolder } from "../scripts/gamefiles.mjs";
 
 const read = (path) => JSON.parse(readFileSync(new URL(`../data/${path}`, import.meta.url), "utf8"));
@@ -75,4 +75,12 @@ test("recycling: scrap is scaled from 50%, other ingredients are shared over the
   assert.deepEqual(recycleOutput(bp, 0.5), [["scrap", 10], ["frag", 7.5]]);
   assert.deepEqual(recycleOutput(bp, 0.75), [["scrap", 15], ["frag", 11.25]]);
   for (const type of ["Green", "Yellow", "Red"]) assert.ok(read("atlas/recyclers.json")[type].Efficiency > 0, type);
+});
+
+test("raiding: the published data gives the game's known raid counts", () => {
+  const raid = read("atlas/raid.json"), stone = raid.structures.find((s) => s.Name === "stone");
+  const counts = (target) => RAID_TOOLS.map((name) => raidHits(target, raid.explosives[name]));
+  assert.deepEqual(counts(stone), [2, 4, 10, 46]);
+  assert.deepEqual(counts(raid.deployables["door.hinged.metal"]), [1, 2, 4, 18]);
+  assert.equal(raidHits({ Health: 100, Protection: [1] }, { Damage: { 0: 50 } }), null);
 });
