@@ -106,7 +106,7 @@ echo "Installing the site..."
 mkdir "$HOME_DIR/app.new"
 for path in index.html assets data scripts; do cp -r "$SOURCE/$path" "$HOME_DIR/app.new/"; done
 mkdir "$HOME_DIR/app.new/server"
-cp "$SOURCE"/server/{package.json,package-lock.json,pictures.mjs,update.mjs} "$HOME_DIR/app.new/server/"
+cp "$SOURCE"/server/{package.json,package-lock.json,alert.mjs,pictures.mjs,update.mjs} "$HOME_DIR/app.new/server/"
 # --ignore-scripts: the picture library ships ready-made, so no downloaded code runs as root.
 (cd "$HOME_DIR/app.new/server" && NODE_DISABLE_COMPILE_CACHE=1 PATH="$HOME_DIR/node/bin:$PATH" npm ci --omit=dev --ignore-scripts --no-audit --no-fund --silent --cache "$HOME_DIR/app.new/.npm")
 rm -rf "$HOME_DIR/app.new/.npm"
@@ -132,7 +132,9 @@ install -m 755 "$SOURCE/server/steam-login.sh" "$HOME_DIR/bin/steam-login"
 if [ ! -e "$SETTINGS" ]; then
   printf '# Address of the site, used for picture links in the JSON API.\nSITE_URL=https://%s/\n' "$DOMAIN" > "$SETTINGS"
 fi
-install -m 644 "$SOURCE/server/rust-reference.timer" /etc/systemd/system/
+# It can hold a webhook address. systemd reads it as root.
+chmod 600 "$SETTINGS"
+install -m 644 "$SOURCE/server/rust-reference.timer" "$SOURCE/server/rust-reference-alert.service" /etc/systemd/system/
 sed "s|__DIR__|$DIR|" "$SOURCE/server/rust-reference.service" > /etc/systemd/system/rust-reference.service
 systemctl daemon-reload
 

@@ -47,7 +47,12 @@ jobs:
         run: |
           set -x
           systemctl is-active rust-reference.timer
-          systemd-analyze verify /etc/systemd/system/rust-reference.service /etc/systemd/system/rust-reference.timer
+          systemd-analyze verify /etc/systemd/system/rust-reference.service /etc/systemd/system/rust-reference.timer /etc/systemd/system/rust-reference-alert.service
+          test "$(stat -c '%U %a' /etc/rust-reference.env)" = "root 600"
+          test "$(systemctl show -p OnFailure --value rust-reference)" = rust-reference-alert.service
+          # No webhook is set here, so it only says so.
+          sudo systemctl start rust-reference-alert
+          sudo journalctl -u rust-reference-alert --no-pager | grep -q 'no webhook'
           ps -o user= -p "$(systemctl show -p MainPID --value nginx)"
           before=$(readlink /var/www/localhost/public)
           # Downloads the live game from Steam and reads it, exactly as the server does.
