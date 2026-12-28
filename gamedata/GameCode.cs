@@ -153,6 +153,13 @@ sealed class GameCode
     {
         for (var depth = 0; getter?.HasBody == true && depth < 4; depth++)
         {
+            // A setting switched off for good is a property that only returns a fixed value.
+            var code = getter.Body.Instructions.Where(i => i.OpCode.Code != Code.Nop).ToList();
+            if (code is [var only, { OpCode.Code: Code.Ret }] && Constant(only, out var always))
+            {
+                var kind = TypeName(getter.ReturnType);
+                return (kind, kind == "bool" && always is int flag ? flag != 0 : always);
+            }
             MethodDefinition? next = null;
             foreach (var i in getter.Body.Instructions)
             {

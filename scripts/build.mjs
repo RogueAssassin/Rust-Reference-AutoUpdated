@@ -2,7 +2,7 @@
 // Generates the derived, read-only JSON API under api/v1 from data/current.
 // The output is not committed; server/update.mjs runs this right before publishing.
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildApi } from "./api.mjs";
@@ -27,6 +27,18 @@ for (const [path, value] of Object.entries(files)) {
   writeFileSync(target, JSON.stringify(value) + "\n");
 }
 
+// Published copy only: what the front page needs from the large files, so it does not load them.
+const optional = (path, fallback) => { try { return read(path); } catch { return fallback; } };
+const timeline = optional("data/atlas/timeline.json", { wipe: null, releases: [] });
+const fresh = new Set(timeline.releases.filter((r) => r.date >= timeline.wipe).flatMap((r) => r.items));
+writeFileSync(join(ROOT, "data/home.json"), JSON.stringify({
+  counts: {
+    loot: Object.keys(optional("data/atlas/loot.json", {})).length,
+    monuments: optional("data/atlas/monuments.json", { groups: [] }).groups.reduce((sum, g) => sum + g.monuments.length, 0),
+  },
+  names: Object.fromEntries(read("data/current/items.json").filter((item) => fresh.has(item.ShortName)).map((item) => [item.ShortName, item.DisplayName])),
+}) + "\n");
+
 // Published copy only: lets the site show when upstream was last checked, without a commit.
 const metadata = read("data/metadata.json");
 metadata.checked_at = new Date().toISOString();
@@ -41,7 +53,8 @@ writeFileSync(join(ROOT, "data/metadata.json"), JSON.stringify(metadata, null, 2
 
 // Published copy only: version the asset URLs so browsers never pair a new page with
 // cached scripts or styles from the previous deploy.
-const assets = ["assets/style.css", "assets/app.js", "assets/shared.mjs", "assets/logo.svg"];
+const scripts = readdirSync(join(ROOT, "assets")).filter((name) => /\.m?js$/.test(name)).sort().map((name) => `assets/${name}`);
+const assets = ["assets/style.css", ...scripts, "assets/logo.svg"];
 const version = assets
   .reduce((hash, path) => hash.update(readFileSync(join(ROOT, path))), createHash("sha256"))
   .digest("hex")
@@ -55,7 +68,14 @@ const stamp = (path, replacements) => {
   writeFileSync(join(ROOT, path), source);
 };
 stamp("index.html", ["assets/style.css", "assets/app.js", "assets/logo.svg"]);
-stamp("assets/app.js", ["./shared.mjs", "assets/logo.svg"]);
+// Every import between the scripts is versioned too: one address for each file, or a browser would
+// load a second copy of it or pair new files with cached ones.
+for (const path of scripts) {
+  const source = readFileSync(join(ROOT, path), "utf8");
+  const found = [...new Set([...source.matchAll(/from "(\.\/[\w.-]+)"/g)].map((m) => m[1]))];
+  if (source.includes("assets/logo.svg")) found.push("assets/logo.svg");
+  if (found.length) stamp(path, found);
+}
 
 // Published copy only, from the stamped page: a page of its own for every item.
 rmSync(join(ROOT, "items"), { recursive: true, force: true });

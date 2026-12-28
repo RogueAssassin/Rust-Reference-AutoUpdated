@@ -47,6 +47,7 @@ const writeJson = (path, value) => {
   renameSync(`${path}.tmp`, path);
 };
 const remove = (path) => rmSync(path, { recursive: true, force: true });
+const GOOGLE = "google06435a96b1f8e68d.html"; // proves to Google Search Console who owns the site
 const run = (script, minutes, env = {}) =>
   execFileSync(process.execPath, [join(WORK, "scripts", script)], { cwd: WORK, stdio: "inherit", timeout: minutes * 60_000, env: { ...process.env, ...env } });
 
@@ -58,7 +59,8 @@ function codeVersion() {
       hash.update(file).update(readFileSync(join(APP, folder, file)));
     }
   }
-  return hash.update(readFileSync(join(APP, "index.html"))).digest("hex");
+  for (const page of ["index.html", GOOGLE]) hash.update(readFileSync(join(APP, page)));
+  return hash.digest("hex");
 }
 
 /** Point `public` at a release. Renaming a link over the old one is atomic: visitors never see a gap. */
@@ -167,11 +169,20 @@ console.log(`Updating (${reasons.join("; ")}).`);
 const problems = [];
 const freshWork = () => {
   remove(WORK);
-  for (const path of ["index.html", "assets", "scripts"]) cpSync(join(APP, path), join(WORK, path), { recursive: true });
+  for (const path of ["index.html", GOOGLE, "assets", "scripts"]) cpSync(join(APP, path), join(WORK, path), { recursive: true });
   cpSync(DATA, join(WORK, "data"), { recursive: true });
 };
 freshWork();
 let synced = state.synced, read = false, skipped = false;
+// The game's own files first: they name new items for the Ferrite builds read below.
+let fetched = false;
+if (clientBuild) {
+  try {
+    console.log(`Downloading the pictures of game build ${clientBuild}...`);
+    downloadPictures({ game: GAME, tools: TOOLS, steam: STEAM, account, build: clientBuild });
+    fetched = true;
+  } catch (error) { problems.push(`Game pictures: ${error.message}`); }
+}
 if (!quick && pending.length) {
   // A new live build goes out on its own first; the test branches follow on the next run.
   for (const branch of pending[0].id === "public" ? [pending[0]] : pending) {
@@ -191,14 +202,6 @@ if (!quick && pending.length) {
   }
 }
 if (!failed.includes("rust")) dropOldBranches(GAME, branches);
-let fetched = false;
-if (clientBuild) {
-  try {
-    console.log(`Downloading the pictures of game build ${clientBuild}...`);
-    downloadPictures({ game: GAME, tools: TOOLS, steam: STEAM, account, build: clientBuild });
-    fetched = true;
-  } catch (error) { problems.push(`Game pictures: ${error.message}`); }
-}
 if ((read || due || state.code !== code) && existsSync(join(GAME, "snapshots/public/build.json"))) {
   try {
     run("game.mjs", 10, { SNAPSHOTS: join(GAME, "snapshots") });

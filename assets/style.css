@@ -87,6 +87,9 @@ select:hover { border-color: var(--line-strong); color: var(--text); }
 .action:hover { background: var(--surface-2); text-decoration: none; }
 .action.primary { border-color: var(--accent); background: var(--accent); color: var(--bg); font-weight: 600; }
 .action.primary:hover { border-color: var(--text); background: var(--text); }
+.attachments { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0 0 12px; padding: 0; border: 0; }
+.attachments legend { margin-bottom: 6px; padding: 0; color: var(--text-2); font-size: var(--fs-xs); font-weight: 600; }
+.attachments label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
 .pills { display: flex; flex-wrap: wrap; gap: 6px; }
 .pill { max-width: 100%; overflow-wrap: anywhere; padding: 1px 7px; border-radius: var(--r-sm); background: var(--surface-3); color: var(--text-2); font-size: var(--fs-xs); font-weight: 600; }
 .pill.new { background: var(--accent); color: var(--bg); }

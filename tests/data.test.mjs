@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { diffDataset, imageUrl, isWipeDay, nextWipe, rawCost, recycleOutput, raidHits, RAID_TOOLS, compatibleAmmo, weaponStats, upkeepShare, upkeepBrackets, smelt, canCook, shopList } from "../assets/shared.mjs";
+import { diffDataset, imageUrl, isWipeDay, nextWipe, wipeTime, rawCost, recycleOutput, raidHits, RAID_TOOLS, compatibleAmmo, weaponStats, upkeepShare, upkeepBrackets, upkeepGroup, smelt, canCook, shopList } from "../assets/shared.mjs";
 import { itemPages } from "../scripts/pages.mjs";
 import { dropOldBranches, pendingBranches, tidyGameFolder } from "../scripts/gamefiles.mjs";
 
@@ -34,6 +34,11 @@ test("pictures: local copies win, own icons fill gaps", () => {
 test("forced wipes are the first Thursday", () => {
   assert.ok(isWipeDay("2026-12-03") && !isWipeDay("2026-12-10"));
   assert.equal(nextWipe(new Date("2026-12-26T00:00:00Z")), "2027-01-07");
+  // 19:00 in Britain: an hour earlier in universal time during summer.
+  assert.equal(new Date(wipeTime("2027-01-07")).toISOString(), "2027-01-07T19:00:00.000Z");
+  assert.equal(new Date(wipeTime("2027-07-01")).toISOString(), "2027-07-01T18:00:00.000Z");
+  assert.equal(nextWipe(new Date("2027-01-07T18:59:00Z")), "2027-01-07");
+  assert.equal(nextWipe(new Date("2027-01-07T19:00:00Z")), "2027-02-04");
 });
 
 test("diffDataset reports added, removed and changed", () => {
@@ -121,4 +126,19 @@ test("item pages: their own title, description and picture", () => {
   assert.ok(page.includes('<meta name="route" content="items/legacy%20bow">') && page.includes('<base href="../../">'));
   assert.ok(files["sitemap.xml"].includes("https://example.test/items/legacy-bow/"));
   assert.equal(itemPages({ items, blueprints: [], images: {}, template })["sitemap.xml"], undefined);
+});
+
+test("attachments change a gun; a large group pays more upkeep", () => {
+  const gun = { Damage: 1, Delay: 0.2, Reload: 4, PerShell: 0, Magazine: 30, Velocity: 1, AimCone: 1, HipAimCone: 2 };
+  const round = { Damage: { 9: 50 }, Count: 1, Velocity: 100 };
+  const fitted = weaponStats(gun, round, [{ Magazine: { Scale: 1.25, Offset: 0 } }, { Damage: { Scale: 0.8, Offset: 0 }, AimCone: { Scale: 0.5, Offset: 0.1 } }]);
+  assert.equal(fitted.magazine, 38);
+  assert.equal(fitted.damage, 40);
+  assert.equal(fitted.spread, 0.6);
+  const values = { scaling: "true", tier_0_playercount: 4, tier_0_increase: 0, tier_1_playercount: 6, tier_1_increase: 0.02, tier_2_increase: 0.04, max_multiplier: 3 };
+  const convar = (name) => values[name.replace("decay.upkeep_group_", "")];
+  assert.equal(upkeepGroup(4, convar), 1);
+  assert.equal(upkeepGroup(10, convar).toFixed(2), "1.12");
+  assert.equal(upkeepGroup(12, convar).toFixed(2), "1.20");
+  assert.equal(upkeepGroup(500, convar), 3);
 });

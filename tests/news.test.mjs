@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { news } from "../server/news.mjs";
+import { news, wipeNews } from "../server/news.mjs";
 
 test("news: a first message, then only what is new, each thing once", async (t) => {
   const folder = mkdtempSync(join(tmpdir(), "news-"));
@@ -20,7 +20,7 @@ test("news: a first message, then only what is new, each thing once", async (t) 
   const sent = [];
   let ok = true;
   const send = async (url, options) => { sent.push(JSON.parse(options.body).content); return { ok, status: 500 }; };
-  const run = () => news({ webhook: "https://discord.test/w", site: "https://example.test", folder, memory: join(folder, "news.json"), send });
+  const run = () => news({ webhook: "https://discord.test/w", site: "https://example.test", folder, memory: join(folder, "news.json"), send, now: Date.parse("2026-12-15T00:00:00Z") });
 
   publish("1", [item("wood", "Wood")]);
   assert.equal(await news({ folder, memory: join(folder, "news.json"), send }), false); // no webhook
@@ -40,4 +40,20 @@ test("news: a first message, then only what is new, each thing once", async (t) 
   assert.doesNotMatch(message, /Oxide/);
   publish("2", [item("wood", "Wood"), item("rifle.new", "New Rifle")]);
   assert.equal(await run(), false);
+});
+
+test("news: a countdown line a day for ten days, then one when the wipe starts", () => {
+  let memory = {};
+  const posted = [];
+  // Every 15 minutes, as the timer does, from well before the January 2027 wipe to after it.
+  for (let now = Date.parse("2026-12-25T00:00:00Z"); now < Date.parse("2027-01-09T00:00:00Z"); now += 900_000) {
+    const { lines, countdown, waiting } = wipeNews(now, memory);
+    memory = { countdown, waiting };
+    posted.push(...lines);
+  }
+  assert.equal(posted.length, 11);
+  assert.match(posted[0], /^\*\*10 days until/);
+  assert.match(posted[0], /<t:1799348400:F>/);
+  assert.match(posted[9], /Less than a day/);
+  assert.match(posted[10], /wipe time/);
 });
