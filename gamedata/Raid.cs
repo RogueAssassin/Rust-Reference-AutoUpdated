@@ -5,28 +5,8 @@ static class Raid
 {
     public static Dictionary<string, object> Read(GameFiles game, Prefabs prefabs, Items items)
     {
-        // The first component of a prefab that has all these fields.
-        (Asset Asset, AssetTypeValueField Data)? Component(string? path, params string[] fields)
-        {
-            if (path is null || !prefabs.Parts.TryGetValue(path, out var parts)) return null;
-            foreach (var part in parts)
-            {
-                var data = game.Read(part);
-                if (fields.All(f => !data[f].IsDummy)) return (part, data);
-            }
-            return null;
-        }
         double[]? Protection(Asset owner, AssetTypeValueField pointer) => game.Follow(owner.File, pointer) is { } asset
             ? game.Read(asset)["amounts.Array"].Children.Select(Json.Number).ToArray() : null;
-        // Damage type number -> amount.
-        Dictionary<int, double> Damage(AssetTypeValueField list)
-        {
-            var total = new Dictionary<int, double>();
-            foreach (var entry in list["Array"].Children)
-                total[entry["type"].AsInt] = total.GetValueOrDefault(entry["type"].AsInt) + Json.Number(entry["amount"]);
-            return total;
-        }
-
         var structures = new List<object>();
         foreach (var asset in game.Behaviours(game.Content, "BuildingGrade"))
         {
@@ -40,20 +20,20 @@ static class Raid
         var explosives = new SortedDictionary<string, object>(StringComparer.Ordinal);
         foreach (var (item, use) in items.Uses)
         {
-            if (Component(use.Deployable, "startHealth", "baseProtection") is var (entity, combat)
+            if (prefabs.Find(use.Deployable, "startHealth", "baseProtection") is var (entity, combat)
                 && Protection(entity, combat["baseProtection"]) is { } protection)
                 deployables[item] = new { Health = Json.Number(combat["startHealth"]), Protection = protection };
 
-            var thrown = Component(use.Held, "prefabToThrow") is var (_, weapon) ? prefabs.PathOf(weapon["prefabToThrow"]) : null;
-            if ((Component(thrown, "explosionRadius", "damageTypes") ?? Component(use.Projectile, "explosionRadius", "damageTypes")) is var (_, blast))
+            var thrown = prefabs.Find(use.Held, "prefabToThrow") is var (_, weapon) ? prefabs.PathOf(weapon["prefabToThrow"]) : null;
+            if ((prefabs.Find(thrown, "explosionRadius", "damageTypes") ?? prefabs.Find(use.Projectile, "explosionRadius", "damageTypes")) is var (_, blast))
                 explosives[item] = new
                 {
-                    Damage = Damage(blast["damageTypes"]),
+                    Damage = Prefabs.Damage(blast["damageTypes"]),
                     DudChance = blast["dudChance"].IsDummy ? 0 : Json.Number(blast["dudChance"]),
                 };
-            else if (Component(use.Projectile, "damageTypes", "penetrationPower") is var (_, bullet))
+            else if (prefabs.Find(use.Projectile, "damageTypes", "penetrationPower") is var (_, bullet))
                 {
-                var damage = Damage(bullet["damageTypes"]);
+                var damage = Prefabs.Damage(bullet["damageTypes"]);
                 // Explosive ammo does most of its work with a small blast where it lands.
                 if (use.Splash is { } splash && !splash["ignoreHitObject"].AsBool && !splash["onlyDoors"].AsBool)
                 {

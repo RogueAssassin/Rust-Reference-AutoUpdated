@@ -3,7 +3,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { diffDataset, imageUrl, isWipeDay, nextWipe, rawCost, recycleOutput, raidHits, RAID_TOOLS } from "../assets/shared.mjs";
+import { diffDataset, imageUrl, isWipeDay, nextWipe, rawCost, recycleOutput, raidHits, RAID_TOOLS, compatibleAmmo, weaponStats, upkeepShare, upkeepBrackets, smelt, canCook, shopList } from "../assets/shared.mjs";
+import { itemPages } from "../scripts/pages.mjs";
 import { dropOldBranches, pendingBranches, tidyGameFolder } from "../scripts/gamefiles.mjs";
 
 const read = (path) => JSON.parse(readFileSync(new URL(`../data/${path}`, import.meta.url), "utf8"));
@@ -83,4 +84,41 @@ test("raiding: the published data gives the game's known raid counts", () => {
   assert.deepEqual(counts(stone), [2, 4, 10, 46]);
   assert.deepEqual(counts(raid.deployables["door.hinged.metal"]), [1, 2, 4, 18]);
   assert.equal(raidHits({ Health: 100, Protection: [1] }, { Damage: { 0: 50 } }), null);
+});
+
+test("weapons: damage, fire rate and ammo", () => {
+  const { weapons, ammo } = read("atlas/arsenal.json");
+  const ak = weapons["rifle.ak"], stats = weaponStats(ak, ammo["ammo.rifle"]);
+  assert.ok(compatibleAmmo(ak, ammo).includes("ammo.rifle") && !compatibleAmmo(ak, ammo).includes("ammo.pistol"));
+  assert.equal(stats.damage, 50);
+  assert.equal(Math.round(stats.rpm), 450);
+  assert.equal(weaponStats(weapons["shotgun.pump"], ammo["ammo.shotgun"]).damage, 210);
+});
+
+test("upkeep and smelting", () => {
+  const convars = read("current/convars.json"), convar = (name) => Number(convars.find((c) => c.Name === name).DefaultValue);
+  const blocks = upkeepBrackets(convar, false);
+  assert.equal(upkeepShare(15, blocks), 0.1);
+  assert.ok(Math.abs(upkeepShare(65, blocks) - (15 * 0.1 + 50 * 0.15) / 65) < 1e-9);
+  const { ovens, cooking } = read("atlas/industry.json"), wood = { FuelAmount: 10, ByproductChance: 0.25, ByproductAmount: 1, ByproductItemShortName: "charcoal" };
+  assert.deepEqual(smelt(ovens.furnace, cooking["metal.ore"], 300, wood), { seconds: 1000, fuel: 500, output: 300, byproduct: 375 });
+  assert.ok(canCook(ovens.furnace, cooking["metal.ore"]) && !canCook(ovens.campfire, cooking["metal.ore"]));
+});
+
+test("shops: only the ones players can visit, once each", () => {
+  const offers = [{ Item: "a" }], machine = (Place, Prefab = "x.prefab") => ({ Name: "Stall", Place, Prefab, Offers: offers });
+  assert.deepEqual(shopList([machine("Outpost"), machine("Outpost"), machine(null), machine(null, "a/npcvendingmachine_travellingvendor.prefab")]).map((s) => s.place), ["Outpost", "Travelling vendor"]);
+  assert.ok(read("atlas/shops.json").some((s) => s.place === "Bandit Camp"));
+});
+
+test("item pages: their own title, description and picture", () => {
+  const template = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const items = [{ ShortName: "legacy bow", DisplayName: 'Bow <"$&">', Description: "Old.", Category: 0, Stack: 1 }];
+  const files = itemPages({ items, blueprints: [], images: { local: { "legacy bow": "1f" } }, template, site: "https://example.test" });
+  const page = files["items/legacy-bow/index.html"];
+  assert.ok(page.includes("<title>Bow &lt;&quot;$&amp;&quot;&gt; · Rogue Rust Reference</title>"));
+  assert.ok(page.includes('content="https://example.test/pictures/legacy%20bow.1f.webp"'));
+  assert.ok(page.includes('<meta name="route" content="items/legacy%20bow">') && page.includes('<base href="../../">'));
+  assert.ok(files["sitemap.xml"].includes("https://example.test/items/legacy-bow/"));
+  assert.equal(itemPages({ items, blueprints: [], images: {}, template })["sitemap.xml"], undefined);
 });

@@ -1,4 +1,4 @@
-import { DATASETS, categoryName, rarityName, imageUrl, keyOf as sharedKey, nextWipe, usedInIndex, rawCost, recycleOutput, raidHits, RAID_TOOLS } from "./shared.mjs";
+import { DATASETS, categoryName, rarityName, imageUrl, keyOf as sharedKey, nextWipe, usedInIndex, rawCost, recycleOutput, raidHits, RAID_TOOLS, itemSlug, compatibleAmmo, weaponStats, upkeepShare, upkeepBrackets, smelt, canCook } from "./shared.mjs";
 
 const $ = (selector) => document.querySelector(selector);
 const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -32,7 +32,7 @@ const load = (dataset) => (sets[dataset] ??= (LOADERS[dataset]?.()
 const keyOf = (dataset, record) => (LOADERS[dataset] ? record.id : sharedKey(dataset, record));
 
 let images = { fallback: [], missing: [] };
-const lookup = { items: new Map(), blueprints: new Map(), usedIn: new Map(), skins: new Map(), itemByPrefab: new Map(), recyclers: {}, raid: {} };
+const lookup = { items: new Map(), blueprints: new Map(), usedIn: new Map(), skins: new Map(), itemByPrefab: new Map(), recyclers: {}, raid: {}, arsenal: {}, shops: [] };
 let timeline = NO_TIMELINE;
 const firstSeen = { items: new Map(), entities: new Map(), convars: new Map(), commands: new Map() }; // key -> date
 const recent = {}; // dataset -> { fresh: Set, updated: Set } since the last forced wipe
@@ -247,7 +247,7 @@ const VIEWS = {
     ])],
   },
 };
-const PAGES = { raids: "Raiding", changes: "Updates", upcoming: "Coming next", versions: "Versions", synclog: "Sync log", api: "API" };
+const PAGES = { raids: "Raiding", weapons: "Weapons", shops: "Shops", calculators: "Calculators", changes: "Updates", upcoming: "Coming next", versions: "Versions", synclog: "Sync log", api: "API" };
 const UPDATE_PAGES = ["changes", "upcoming", "versions", "synclog"];
 const SORTS = [["auto", "Best match"], ["name", "Name A–Z"], ["name-desc", "Name Z–A"]];
 
@@ -356,7 +356,9 @@ function listHash(tab, { q, filters, sort }) {
   return `#${tab}${query ? `?${query}` : ""}`;
 }
 function parseHash() {
-  const [path, query = ""] = location.hash.slice(1).replace(/^\/+/, "").split("?"); // tolerate "#/items"
+  // An item's own page (items/<name>/) names its record in a tag until there is a "#" address.
+  const address = location.hash.slice(1) || document.querySelector('meta[name="route"]')?.content || "";
+  const [path, query = ""] = address.replace(/^\/+/, "").split("?"); // tolerate "#/items"
   const [rawTab, ...rest] = path.split("/");
   const tab = Object.hasOwn(VIEWS, rawTab) || Object.hasOwn(PAGES, rawTab) ? rawTab : !rawTab || rawTab === "home" ? "home" : "missing";
   let key = null;
@@ -533,6 +535,206 @@ async function renderRaids() {
     ${building.length ? raidNotes() + groups.filter(([, rows]) => rows.length).map(([title, rows]) => panel(title, raidTable(rows, "Target"))).join("") : '<p class="note">Raid data is not available yet. It arrives with the next game update check.</p>'}</div>`);
 }
 
+// ---------- weapons ----------
+
+const DEFAULT_AMMO = ["ammo.rifle", "ammo.pistol", "ammo.shotgun", "arrow.wooden", "ammo.handmade.shell", "ammo.nailgun.nails"];
+const nameOf = (short) => lookup.items.get(short)?.DisplayName ?? short;
+const itemCell = (short, sub = "") => `<a href="${link("items", short)}">${icon(short)}<span>${esc(nameOf(short))}${sub ? `<small>${esc(sub)}</small>` : ""}</span></a>`;
+const table = (head, rows, extra = "") => `<div class="yields ${extra}"><table><thead><tr>${head.map((h) => `<th scope="col">${h}</th>`).join("")}</tr></thead><tbody>${rows.map(([first, ...cells]) => `<tr><th scope="row">${first}</th>${cells.map((c) => (c?.best ? `<td class="best">${c.text}</td>` : `<td>${c ?? "—"}</td>`)).join("")}</tr>`).join("")}</tbody></table></div>`;
+const decimal = (n, places = 1) => num(Math.round(n * 10 ** places) / 10 ** places);
+
+/** Weapons players can hold, with their usual ammo. */
+function weaponList() {
+  const { weapons = {}, ammo = {} } = lookup.arsenal;
+  return Object.entries(weapons).flatMap(([name, weapon]) => {
+    const item = lookup.items.get(name);
+    if (!item || item.Hidden || item.RedirectOf) return [];
+    if (weapon.Melee) return item.Category === 0 ? [{ name, weapon, stats: weaponStats(weapon) }] : [];
+    const takes = compatibleAmmo(weapon, ammo);
+    const usual = DEFAULT_AMMO.find((a) => takes.includes(a)) ?? takes[0];
+    const stats = usual && weaponStats(weapon, ammo[usual]);
+    return stats?.damage > 0 ? [{ name, weapon, takes, usual, stats }] : [];
+  }).sort((a, b) => b.stats.dps - a.stats.dps);
+}
+
+// Row label, value, how to write it, and which direction is better.
+const COMPARED = [
+  ["Damage per shot", (s) => s.damage, (n) => decimal(n), 1],
+  ["Fire rate (per minute)", (s) => s.rpm, (n) => decimal(n, 0), 1],
+  ["Damage per second", (s) => s.dps, (n) => decimal(n, 0), 1],
+  ["Magazine", (s) => s.magazine, num, 1],
+  ["Reload (seconds)", (s) => s.reload, (n) => decimal(n), -1],
+  ["Reload per round (seconds)", (s) => s.perRound, (n) => decimal(n, 2), -1],
+  ["Projectile speed (m/s)", (s) => s.velocity, (n) => decimal(n, 0), 1],
+  ["Reach (metres)", (s) => s.reach, (n) => decimal(n), 1],
+];
+
+function comparison(chosen) {
+  const rows = COMPARED.flatMap(([label, value, write, direction]) => {
+    const values = chosen.map((w) => value(w.stats));
+    const known = values.filter((v) => v != null);
+    if (!known.length) return [];
+    const best = direction > 0 ? Math.max(...known) : Math.min(...known);
+    return [[esc(label), ...values.map((v) => (v == null ? null : v === best && known.length > 1 ? { best: true, text: write(v) } : write(v)))]];
+  });
+  return table(["", ...chosen.map((w) => itemCell(w.name, w.usual ? nameOf(w.usual) : "Melee"))], rows, "compare");
+}
+
+async function renderWeapons() {
+  const [, arsenal] = await Promise.all([core, atlas("arsenal", {})]);
+  if (state.tab !== "weapons") return;
+  lookup.arsenal = arsenal;
+  const all = weaponList(), ranged = all.filter((w) => !w.weapon.Melee), melee = all.filter((w) => w.weapon.Melee);
+  const head = '<div class="page-head"><h1>Weapons</h1><p>Damage, fire rate and reload for every weapon, side by side.</p></div>';
+  if (!all.length) { show(`<div class="page">${head}<p class="note">Weapon data is not available yet. It arrives with the next game update check.</p></div>`); return; }
+  const picked = (state.key ?? "rifle.ak,rifle.lr300,smg.mp5").split(",");
+  const chosen = [0, 1, 2].map((i) => all.find((w) => w.name === picked[i]));
+  const byName = [...all].sort((a, b) => nameOf(a.name).localeCompare(nameOf(b.name)));
+  const pickers = chosen.map((w, i) => `<select data-compare aria-label="Weapon ${i + 1} to compare"><option value="">${i ? "Add a weapon…" : "Choose a weapon…"}</option>${byName.map((o) => `<option value="${esc(o.name)}"${o === w ? " selected" : ""}>${esc(nameOf(o.name))}</option>`).join("")}</select>`).join("");
+  const shown = chosen.filter(Boolean);
+  const rows = (list, cells) => list.map((w) => [itemCell(w.name, w.usual ? nameOf(w.usual) : ""), ...cells(w.stats)]);
+  show(`<div class="page">${head}
+    <p class="note">Close range against an unprotected body, with the usual ammo and no attachments. Armour, distance and headshots change the result.</p>
+    ${panel("Compare", `<div class="filters pickers">${pickers}</div>${shown.length ? comparison(shown) : ""}`)}
+    ${panel("Guns and bows", table(["Weapon", "Damage", "Per minute", "Per second", "Magazine", "Reload"], rows(ranged, (s) => [decimal(s.damage), decimal(s.rpm, 0), decimal(s.dps, 0), num(s.magazine), s.perRound ? `${decimal(s.perRound, 2)}s a round` : `${decimal(s.reload)}s`]), "stats"))}
+    ${panel("Melee", table(["Weapon", "Damage", "Seconds per swing", "Per second", "Reach"], rows(melee, (s) => [decimal(s.damage), decimal(s.delay), decimal(s.dps, 0), `${decimal(s.reach)}m`]), "stats"))}</div>`);
+  document.querySelectorAll("[data-compare]").forEach((select) => select.addEventListener("change", () => {
+    location.hash = link("weapons", [...document.querySelectorAll("[data-compare]")].map((s) => s.value).join(",")).replaceAll("%2C", ",");
+  }));
+}
+
+/** The weapon or ammo figures on an item's page. */
+function combatPanel(short) {
+  const { weapons = {}, ammo = {} } = lookup.arsenal;
+  const weapon = weapons[short], round = ammo[short];
+  if (weapon) {
+    const uses = weapon.Melee ? [[null, weaponStats(weapon)]] : compatibleAmmo(weapon, ammo).map((name) => [name, weaponStats(weapon, ammo[name])]).filter(([, s]) => s.damage > 0);
+    if (!uses.length) return "";
+    const rows = uses.map(([name, s]) => [name ? itemCell(name) : "Melee hit", decimal(s.damage), decimal(s.dps, 0), weapon.Melee ? `${decimal(s.delay)}s` : decimal(s.rpm, 0), weapon.Melee ? `${decimal(s.reach)}m` : num(s.magazine)]);
+    return panel("Weapon stats", `<p class="note">Close range against an unprotected body. <a href="#weapons/${encodeURIComponent(short)}">Compare with other weapons</a></p>` + table([weapon.Melee ? "Attack" : "Ammo", "Damage", "Per second", weapon.Melee ? "Swing" : "Per minute", weapon.Melee ? "Reach" : "Magazine"], rows, "stats"));
+  }
+  if (!round) return "";
+  const users = Object.entries(weapons).filter(([name, w]) => w.Magazine && round.Type & w.AmmoTypes && lookup.items.get(name) && !lookup.items.get(name).Hidden && !lookup.items.get(name).RedirectOf)
+    .map(([name, w]) => [itemCell(name), decimal(weaponStats(w, round).damage)]);
+  const base = Object.values(round.Damage).reduce((sum, n) => sum + n, 0);
+  if (!(base > 0)) return "";
+  return panel("Ammo stats", kv([["Damage", text(round.Count > 1 ? `${round.Count} × ${decimal(base)}` : decimal(base))], ["Projectile speed", text(`${decimal(round.Velocity, 0)} m/s`)]])
+    + (users.length ? table(["Fired from", "Damage per shot"], users, "stats") : ""));
+}
+
+// ---------- shops ----------
+
+const price = (offer) => {
+  const value = offer.Price || (offer.Min === offer.Max ? offer.Min : null);
+  return `${value ? num(value) : `${num(offer.Min)}–${num(offer.Max)}`} × `;
+};
+const goods = (short, blueprint) => `<a href="${link("items", short)}">${icon(short)}<span>${esc(nameOf(short))}${blueprint ? "<small>Blueprint</small>" : ""}</span></a>`;
+const offerCells = (o) => [`<span class="cost">${price(o)}${goods(o.Currency, o.CurrencyBlueprint)}</span>`];
+const SHOP_NOTE = '<p class="note">The prices the game ships with. Servers can change them, and the travelling vendor brings only some of its goods each visit.</p>';
+
+async function renderShops() {
+  const [, shops] = await Promise.all([core, atlas("shops", [])]);
+  if (state.tab !== "shops") return;
+  const places = new Map();
+  for (const shop of shops) places.set(shop.place, [...(places.get(shop.place) ?? []), shop]);
+  show(`<div class="page"><div class="page-head"><h1>Shops</h1><p>What every NPC vending machine sells, and what it costs.</p></div>
+    ${shops.length ? SHOP_NOTE + [...places].map(([place, list]) => panel(place, list.map((shop) => `<details class="shop"><summary>${esc(shop.name)} <small>${count(shop.offers.length, "offer")}</small></summary>${table(["You get", "You pay"], shop.offers.map((o) => [`<span class="cost">${num(o.Amount)} × ${goods(o.Item, o.Blueprint)}</span>`, ...offerCells(o)]), "stats")}</details>`).join(""))).join("")
+      : '<p class="note">Shop data is not available yet. It arrives with the next game update check.</p>'}</div>`);
+}
+
+/** Where an item is sold, and where it pays for things. */
+function shopPanel(short) {
+  const bought = [], spent = [];
+  for (const shop of lookup.shops) for (const o of shop.offers) {
+    const where = `<span class="where"><b>${esc(shop.place)}</b><small>${esc(shop.name)}</small></span>`;
+    if (o.Item === short) bought.push([where, `${num(o.Amount)}${o.Blueprint ? " blueprint" : ""}`, ...offerCells(o)]);
+    if (o.Currency === short) spent.push([where, `${price(o).replace(" × ", "")}`, `<span class="cost">${num(o.Amount)} × ${goods(o.Item, o.Blueprint)}</span>`]);
+  }
+  if (!bought.length && !spent.length) return "";
+  return (bought.length ? panel("Buy it", SHOP_NOTE + table(["Shop", "You get", "You pay"], bought, "stats")) : "")
+    + (spent.length ? panel("Spend it", table(["Shop", "You pay", "You get"], spent, "stats")) : "");
+}
+
+// ---------- calculators ----------
+
+const field = (label, control) => `<label class="field"><span>${esc(label)}</span>${control}</label>`;
+const options = (list, chosen) => list.map(([value, label]) => `<option value="${esc(value)}"${value === chosen ? " selected" : ""}>${esc(label)}</option>`).join("");
+const numberInput = (id, value) => `<input id="${id}" type="number" min="0" max="1000000" inputmode="numeric" value="${value}">`;
+const read = (id) => Math.min(1e6, Math.max(0, Math.floor(Number(document.getElementById(id).value) || 0)));
+const chips = (pairs) => `<div class="chips">${pairs.map(([name, n]) => itemChip(name, Math.ceil(n - 1e-6))).join("")}</div>`;
+const BLOCKS = [["foundation", "Square foundations", 4], ["foundation.triangle", "Triangle foundations", 0], ["wall", "Walls", 8], ["wall.doorway", "Doorways", 1], ["wall.window", "Windows", 0], ["wall.frame", "Wall frames", 0], ["wall.half", "Half walls", 0], ["wall.low", "Low walls", 0], ["floor", "Square floors and ceilings", 4], ["floor.triangle", "Triangle floors", 0], ["floor.frame", "Floor frames", 0], ["roof", "Roofs", 0], ["block.stair.ushape", "Stairs", 0], ["foundation.steps", "Steps", 0]];
+const DOORS = [["door.hinged.wood", "Wooden doors"], ["door.hinged.metal", "Sheet metal doors"], ["door.hinged.toptier", "Armoured doors"], ["door.double.hinged.metal", "Sheet metal double doors"], ["wall.frame.garagedoor", "Garage doors"], ["floor.ladder.hatch", "Ladder hatches"]];
+
+async function renderCalculators() {
+  const [, industry, convars] = await Promise.all([core, atlas("industry", {}), load("convars")]);
+  if (state.tab !== "calculators") return;
+  const head = '<div class="page-head"><h1>Calculators</h1><p>Work out what something costs to craft, keep up or smelt.</p></div>';
+  const craftable = [...lookup.blueprints].filter(([name, bp]) => bp.UserCraftable && lookup.items.has(name) && bp.Ingredients.length)
+    .map(([name]) => [name, nameOf(name)]).sort((a, b) => a[1].localeCompare(b[1]));
+  const ovens = Object.keys(industry.ovens ?? {}).filter((name) => lookup.items.has(name) && !lookup.items.get(name).Hidden && !lookup.items.get(name).RedirectOf && inputsOf(industry, name).length)
+    .map((name) => [name, nameOf(name)]).sort((a, b) => a[1].localeCompare(b[1]));
+  const grades = Object.keys(industry.grades ?? {}).sort((a, b) => Object.keys(GRADES).indexOf(a) - Object.keys(GRADES).indexOf(b)).map((g) => [g, GRADES[g][0]]);
+  show(`<div class="page">${head}
+    ${panel("Crafting", `<div class="fields">${field("Item", `<select id="craft-item">${options(craftable, "explosive.timed")}</select>`)}${field("How many", numberInput("craft-count", 1))}</div><div id="craft-out" aria-live="polite"></div>`)}
+    ${grades.length ? panel("Upkeep", `<p class="note">What a base costs per day. Set how many of each you have; mixed grades can be added up one grade at a time.</p><div class="fields">${field("Grade", `<select id="upkeep-grade">${options(grades, "stone")}</select>`)}${BLOCKS.map(([id, label, start]) => field(label, numberInput(`block-${id}`, start))).join("")}${DOORS.map(([id, label]) => field(label, numberInput(`door-${id}`, id === "door.hinged.metal" ? 1 : 0))).join("")}</div><div id="upkeep-out" aria-live="polite"></div>`) : ""}
+    ${ovens.length ? panel("Smelting and cooking", `<div class="fields">${field("Oven", `<select id="smelt-oven">${options(ovens, "furnace")}</select>`)}${field("Put in", '<select id="smelt-item"></select>')}${field("How many", numberInput("smelt-count", 1000))}</div><div id="smelt-out" aria-live="polite"></div>`) : ""}</div>`);
+
+  const craft = () => {
+    const bp = lookup.blueprints.get($("#craft-item").value), wanted = read("craft-count");
+    const batches = Math.ceil(wanted / bp.CraftAmount);
+    const scaled = { ...bp, Ingredients: bp.Ingredients.map((g) => ({ ...g, Amount: g.Amount * batches })) };
+    const crafted = bp.Ingredients.some((g) => lookup.blueprints.get(g.Item.ShortName)?.UserCraftable);
+    $("#craft-out").innerHTML = batches ? `<p class="note">Makes ${num(batches * bp.CraftAmount)}. Crafting time ${duration(batches * bp.Time)} without a workbench speed bonus.</p>
+      ${chips(scaled.Ingredients.map((g) => [g.Item.ShortName, g.Amount]))}${crafted ? `<h3>Total raw materials</h3>${chips(rawCost(scaled, lookup.blueprints))}` : ""}` : "";
+  };
+
+  const convar = (name) => Number(convars.find((c) => c.Name === name)?.DefaultValue);
+  const upkeep = () => {
+    const grade = industry.grades[$("#upkeep-grade").value], costs = new Map();
+    const blocks = BLOCKS.reduce((sum, [id]) => sum + read(`block-${id}`), 0), doors = DOORS.reduce((sum, [id]) => sum + read(`door-${id}`), 0);
+    const blockShare = upkeepShare(blocks, upkeepBrackets(convar, false)), doorShare = upkeepShare(doors, upkeepBrackets(convar, true));
+    const add = (name, n) => { if (n > 0) costs.set(name, (costs.get(name) ?? 0) + n); };
+    for (const [id] of BLOCKS) add(grade.Item, read(`block-${id}`) * grade.Amount * (industry.blocks[id] ?? 0) * blockShare);
+    for (const [id] of DOORS) {
+      const bp = lookup.blueprints.get(id), n = read(`door-${id}`);
+      for (const g of bp?.Ingredients ?? []) if (categoryName(lookup.items.get(g.Item.ShortName)?.Category) === "Resources") add(g.Item.ShortName, (n * g.Amount * doorShare) / bp.CraftAmount);
+    }
+    $("#upkeep-out").innerHTML = costs.size ? `<p class="note">Per 24 hours: ${percent(blockShare)} of the building's cost${doors ? `, ${percent(doorShare)} of the doors'` : ""}. Large groups sharing one cupboard pay more.</p>${chips([...costs])}` : '<p class="note">Nothing to keep up.</p>';
+  };
+
+  const inputs = () => {
+    const before = $("#smelt-item").value, list = inputsOf(industry, $("#smelt-oven").value);
+    $("#smelt-item").innerHTML = options(list, list.some(([name]) => name === before) ? before : ["metal.ore", "crude.oil", "meat.boar"].find((usual) => list.some(([name]) => name === usual)));
+  };
+  const smelting = () => {
+    const oven = industry.ovens[$("#smelt-oven").value], input = $("#smelt-item").value, cooking = industry.cooking[input];
+    const burn = oven.Fuel ? lookup.items.get(oven.Fuel)?.ItemMod_Burnable : null;
+    const n = read("smelt-count"), result = smelt(oven, cooking, n, burn);
+    const got = [[cooking.Into, result.output]];
+    // Cooking some things makes charcoal too: one total for it.
+    if (result.byproduct && burn.ByproductItemShortName === cooking.Into) got[0][1] += result.byproduct;
+    else if (result.byproduct) got.push([burn.ByproductItemShortName, result.byproduct]);
+    $("#smelt-out").innerHTML = n ? `<p class="note">Takes ${duration(result.seconds)} with one stack going in${burn ? "" : " and no fuel"}.</p>
+      ${burn ? `<h3>Fuel</h3>${chips([[oven.Fuel, result.fuel]])}` : ""}<h3>You get</h3>${chips(got)}` : "";
+  };
+
+  const page = $("#app .page");
+  const run = (event) => {
+    const id = event?.target.id ?? "";
+    if (!event || id.startsWith("craft-")) craft();
+    if (grades.length && (!event || /^(upkeep|block|door)-/.test(id))) upkeep();
+    if (ovens.length && (!event || id.startsWith("smelt-"))) { if (!event || id === "smelt-oven") inputs(); smelting(); }
+  };
+  page.addEventListener("input", run);
+  run();
+}
+
+/** What an oven can cook, as [shortname, name] pairs. */
+function inputsOf(industry, oven) {
+  return Object.entries(industry.cooking ?? {}).filter(([name, cooking]) => name !== industry.ovens[oven].Fuel && canCook(industry.ovens[oven], cooking) && lookup.items.has(name) && !lookup.items.get(name).Hidden)
+    .map(([name]) => [name, nameOf(name)]).sort((a, b) => a[1].localeCompare(b[1]));
+}
+
 // ---------- record pages ----------
 
 const tags = (values) => `<div class="tags">${values.map((value) => `<span>${esc(value)}</span>`).join("")}</div>`;
@@ -688,7 +890,7 @@ function itemDetail(item, tab, stats, loot) {
       item.RedirectOf ? ["Skin"] : null,
       item.SteamDlcItem ? ["Steam DLC"] : null,
     ].filter(Boolean),
-    actions: copyButton("Copy shortname", short, true) + copyButton("Copy ID", item.Id) + copyButton("Copy give command", `inventory.give "${short}" 1`),
+    actions: copyButton("Copy shortname", short, true) + copyButton("Copy ID", item.Id) + copyButton("Copy give command", `inventory.give "${short}" 1`) + copyButton("Copy link", new URL(`items/${itemSlug(short)}/`, document.baseURI).href),
     quick: [
       ["Item ID", text(item.Id), item.Id],
       ["Shortname", text(short), short],
@@ -714,7 +916,9 @@ function itemDetail(item, tab, stats, loot) {
         ${behaviour.length ? panel("Behaviour", kv(behaviour)) : ""}
         ${mods.length ? panel("Item mods", tags(mods)) : ""}`],
       bp && ["crafting", "Crafting", craftingPanel(bp) + recyclingPanel(bp)],
+      combatPanel(short) && ["combat", "Stats", combatPanel(short)],
       raidingPanel(short) && ["raiding", "Raiding", raidingPanel(short)],
+      shopPanel(short) && ["shops", "Shops", shopPanel(short)],
       foundIn.length && ["found", `Found in ${foundIn.length}`, panel("Containers that can drop this", LOOT_NOTE + `<div class="drops">${foundIn.map(({ table, drop }) =>
         dropRow(link("loot", table.id), "", esc(lootName(table)), `${table.name} · ${folderOf(table.path)}`, drop, drop.blueprint ? " blueprint" : "")).join("")}</div>`)],
       usedIn.length && ["used", `Used to craft ${usedIn.length}`, panel(`Items made with ${item.DisplayName || short}`, chipGrid(usedIn))],
@@ -784,9 +988,11 @@ async function renderRecord() {
   // Data that is already here shows at once, without a flash of "Loading…".
   const waiting = setTimeout(() => { if (state.tab === tab && state.key === key) show(`${crumbs(tab, key)}<p class="loading" role="status">Loading…</p>`, true); }, 120);
   const hasStats = tab === "items" || tab === "blueprints", hasLoot = hasStats || tab === "entities" || tab === "prefabs";
-  const [records, , stats, loot, recyclers, raid] = await Promise.all([load(tab), core, hasStats ? atlas("stats", {}) : {}, hasLoot ? load("loot").catch(() => []) : [], hasStats ? atlas("recyclers", {}) : {}, hasStats ? atlas("raid", {}) : {}]).finally(() => clearTimeout(waiting));
+  const [records, , stats, loot, recyclers, raid, arsenal, shops] = await Promise.all([load(tab), core, hasStats ? atlas("stats", {}) : {}, hasLoot ? load("loot").catch(() => []) : [], hasStats ? atlas("recyclers", {}) : {}, hasStats ? atlas("raid", {}) : {}, hasStats ? atlas("arsenal", {}) : {}, hasStats ? atlas("shops", []) : []]).finally(() => clearTimeout(waiting));
   lookup.recyclers = recyclers;
   lookup.raid = raid;
+  lookup.arsenal = arsenal;
+  lookup.shops = shops;
   if (state.tab !== tab || state.key !== key) return;
   const record = records.find((r) => keyOf(tab, r) === key);
   if (!record && tab === "entities") {
@@ -1354,7 +1560,7 @@ async function route() {
     else if (PAGES[tab]) {
       document.title = `${PAGES[tab]} · ${SITE}`;
       show(`<div class="page"><div class="page-head"><h1>${PAGES[tab]}</h1><p>Loading…</p></div></div>`, true);
-      await { raids: renderRaids, changes: renderReleases, upcoming: renderUpcoming, versions: renderVersions, synclog: renderSyncLog, api: renderApi }[tab]();
+      await { raids: renderRaids, weapons: renderWeapons, shops: renderShops, calculators: renderCalculators, changes: renderReleases, upcoming: renderUpcoming, versions: renderVersions, synclog: renderSyncLog, api: renderApi }[tab]();
       if (state.tab === tab) $("#app").removeAttribute("aria-busy");
     } else await (key == null ? renderList() : renderRecord());
     if (state.tab === tab && state.key === key && !(VIEWS[tab] && key == null)) restorePage();

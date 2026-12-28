@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Turns what gamedata/ read from the Rust server files into the site's data:
 //   data/current/*.json   the live game: items, blueprints, entities, prefabs, convars, commands
-//   data/atlas/*.json     loot tables, item stats, recyclers, raid targets, monuments, release history, test branches
+//   data/atlas/*.json     loot tables, item stats, recyclers, raid targets, weapons, ovens, shops, monuments, release history, test branches
 //   data/changelog.json, data/metadata.json, data/images.json
 //
 // Usage: node scripts/game.mjs SNAPSHOTS
@@ -11,7 +11,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { DATASETS, RAID_TOOLS, IMAGE_SOURCES, categoryName, changelogEntry, diffDataset, isWipeDay, keyOf, lootChances, rarityName } from "../assets/shared.mjs";
+import { DATASETS, RAID_TOOLS, shopList, IMAGE_SOURCES, categoryName, changelogEntry, diffDataset, isWipeDay, keyOf, lootChances, rarityName } from "../assets/shared.mjs";
 
 const USER_AGENT = "Rust-Reference-AutoUpdated/3.0 (+https://github.com/RogueAssassin/Rust-Reference-AutoUpdated)";
 const SOURCE = "Rust Dedicated Server files";
@@ -28,7 +28,7 @@ if (!snapshots) throw new Error("Usage: node scripts/game.mjs SNAPSHOTS");
 
 function snapshot(branch) {
   const file = (name) => JSON.parse(readFileSync(join(snapshots, branch, `${name}.json`), "utf8"));
-  return { id: branch, ...file("build"), loot: file("loot"), stats: file("stats"), monuments: file("monuments"), recyclers: existsSync(join(snapshots, branch, "recyclers.json")) ? file("recyclers") : {}, raid: existsSync(join(snapshots, branch, "raid.json")) ? file("raid") : null, ...Object.fromEntries(DATASETS.map((name) => [name, file(name)])) };
+  return { id: branch, ...file("build"), loot: file("loot"), stats: file("stats"), monuments: file("monuments"), recyclers: existsSync(join(snapshots, branch, "recyclers.json")) ? file("recyclers") : {}, raid: existsSync(join(snapshots, branch, "raid.json")) ? file("raid") : null, ...Object.fromEntries(["arsenal", "industry", "shops"].map((name) => [name, existsSync(join(snapshots, branch, `${name}.json`)) ? file(name) : null])), ...Object.fromEntries(DATASETS.map((name) => [name, file(name)])) };
 }
 
 // ---------- monuments ----------
@@ -213,6 +213,10 @@ compact("loot", Object.fromEntries(Object.entries(live.loot).map(([id, { name, p
   name, path, scrap: container.scrap, refresh: container.refresh, drops: lootChances(container).map(({ id: item, ...drop }) => ({ item, ...drop })),
 }])));
 compact("stats", live.stats);
+if (live.arsenal) compact("arsenal", live.arsenal);
+if (live.industry) compact("industry", live.industry);
+// An empty list means the machines could not be read, so the last good one stays.
+if (live.shops?.machines.length) compact("shops", shopList(live.shops.machines));
 // Kept as it was when a build's settings could not be read.
 if (Object.keys(live.recyclers).length) compact("recyclers", live.recyclers);
 if (live.raid?.structures.length) compact("raid", { ...live.raid, explosives: Object.fromEntries(RAID_TOOLS.filter((name) => live.raid.explosives[name]).map((name) => [name, live.raid.explosives[name]])) });

@@ -149,6 +149,81 @@ export function raidHits(target, explosive) {
   return damage > 0 ? Math.ceil(target.Health / damage - 1e-6) : null;
 }
 
+/** An item's folder name under items/: a few shortnames have spaces. */
+export const itemSlug = (shortName) => shortName.replaceAll(" ", "-");
+
+/** The ammunition a weapon takes, from the arsenal's ammo list: their types are bits of one mask. */
+export const compatibleAmmo = (weapon, ammo) => Object.keys(ammo).filter((name) => ammo[name].Type & weapon.AmmoTypes);
+
+/**
+ * What a weapon does with one kind of ammo, close up against an unprotected body. A melee weapon
+ * takes no ammo. Damage per second is while firing; a single-shot weapon includes its reload.
+ */
+export function weaponStats(weapon, ammo) {
+  const total = (damage) => Object.values(damage).reduce((sum, n) => sum + n, 0);
+  if (weapon.Melee) {
+    const damage = total(weapon.Melee);
+    return { damage, delay: weapon.Delay, dps: damage / weapon.Delay, reach: weapon.Reach };
+  }
+  const damage = total(ammo.Damage) * ammo.Count * weapon.Damage;
+  const delay = weapon.Magazine > 1 ? weapon.Delay : Math.max(weapon.Delay, weapon.Reload);
+  return {
+    damage, pellets: ammo.Count, rpm: 60 / delay, dps: damage / delay, magazine: weapon.Magazine,
+    reload: weapon.PerShell ? null : weapon.Reload, perRound: weapon.PerShell || null, velocity: ammo.Velocity * weapon.Velocity,
+  };
+}
+
+/** The share of its build cost a base pays per upkeep period, averaged over progressive brackets of [size, share]. */
+export function upkeepShare(count, brackets) {
+  let left = count, total = 0;
+  for (const [size, share] of brackets) {
+    const here = Math.min(left, size);
+    total += here * share;
+    left -= here;
+  }
+  return count ? total / count : brackets[0][1];
+}
+
+/**
+ * The game's upkeep brackets from its convars, for building blocks or for doors.
+ * The game charges every door after the second bracket at the second bracket's rate.
+ */
+export function upkeepBrackets(convar, doors) {
+  const size = (i) => convar(`decay.bracket_${i}_${doors ? "doorcount" : "blockcount"}`);
+  const share = (i) => convar(`decay.bracket_${i}_${doors ? "doorfraction" : "costfraction"}`);
+  return doors ? [[size(0), share(0)], [Infinity, share(1)]] : [[size(0), share(0)], [size(1), share(1)], [size(2), share(2)], [Infinity, share(3)]];
+}
+
+/**
+ * Time, fuel and results of cooking `count` of an item. Every second an oven does `Speed` seconds of
+ * cooking, shared by what is in it, and burns temperature / 200 fuel.
+ * `burn` is the fuel item's burnable mod, or null for ovens that need none.
+ */
+export function smelt(oven, cooking, count, burn) {
+  const seconds = (count * cooking.Seconds) / oven.Speed;
+  const fuel = burn ? Math.ceil((seconds * OVEN_HEAT[oven.Temperature]) / 200 / burn.FuelAmount - 1e-6) : 0;
+  return {
+    seconds, fuel, output: count * cooking.Amount,
+    byproduct: burn?.ByproductItemShortName ? Math.round(fuel * (1 - burn.ByproductChance) * burn.ByproductAmount) : 0,
+  };
+}
+// The game's oven temperature settings: warming, cooking, smelting, fractioning, compost.
+export const OVEN_HEAT = { 1: 50, 2: 200, 3: 1000, 4: 1500, 5: 30 };
+export const canCook = (oven, cooking) => OVEN_HEAT[oven.Temperature] > cooking.LowTemp && OVEN_HEAT[oven.Temperature] < cooking.HighTemp;
+
+/**
+ * The shops players can visit, from everything gamedata/ found: machines standing in a monument and the
+ * travelling vendor. Identical shops of a monument's variants are listed once.
+ */
+export function shopList(machines) {
+  const shops = new Map();
+  for (const { Name, Prefab, Place, Offers } of machines) {
+    const place = Place ?? (Prefab.endsWith("/npcvendingmachine_travellingvendor.prefab") ? "Travelling vendor" : null);
+    if (place) shops.set(JSON.stringify([place, Name, Offers]), { place, name: Name ?? "Shop", offers: Offers });
+  }
+  return [...shops.values()].sort((a, b) => a.place.localeCompare(b.place) || a.name.localeCompare(b.name));
+}
+
 /**
  * Compare two versions of a dataset. Returns null when nothing but ordering changed,
  * otherwise { before, after, added, removed, changed: [{ key, fields, values? }] }.
