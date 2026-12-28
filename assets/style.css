@@ -263,6 +263,8 @@ select:hover { border-color: var(--line-strong); color: var(--text); }
 .facts small { display: block; color: var(--muted); font-size: var(--fs-sm); }
 .facts b { font-size: var(--fs-md); font-weight: 600; }
 .facts + .note { margin-bottom: 14px; }
+.chips + h3 { margin: 18px 0 4px; font-size: var(--fs-md); }
+h3 + .note { margin-bottom: 10px; }
 .chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 8px; }
 .chip { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 8px 12px 8px 8px; border-radius: var(--r-md); background: var(--surface-2); color: inherit; }
 .chip:hover { background: var(--surface-3); text-decoration: none; }

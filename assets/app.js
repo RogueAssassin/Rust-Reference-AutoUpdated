@@ -1,4 +1,4 @@
-import { DATASETS, categoryName, rarityName, imageUrl, keyOf as sharedKey, nextWipe, usedInIndex } from "./shared.mjs";
+import { DATASETS, categoryName, rarityName, imageUrl, keyOf as sharedKey, nextWipe, usedInIndex, rawCost } from "./shared.mjs";
 
 const $ = (selector) => document.querySelector(selector);
 const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -438,10 +438,14 @@ function craftingPanel(bp) {
     bp.RequireUnlockedItem && `Requires ${bp.RequireUnlockedItem.DisplayName} unlocked`,
     !bp.UserCraftable && "Not craftable by players",
   ].filter(Boolean);
+  // Only worth showing when a part is itself crafted; otherwise it repeats the ingredients.
+  const crafted = bp.Ingredients.some((g) => lookup.blueprints.get(g.Item.ShortName)?.UserCraftable);
+  const raw = crafted ? `<h3>Total raw materials</h3><p class="note">If you also craft every part, in whole batches.</p>
+    <div class="chips">${rawCost(bp, lookup.blueprints).map(([name, amount]) => itemChip(name, amount)).join("")}</div>` : "";
   return panel("Crafting", `
     <div class="facts">${facts.map(([label, value]) => `<div><small>${esc(label)}</small><b>${esc(value)}</b></div>`).join("")}</div>
     ${notes.length ? `<p class="note">${notes.map(esc).join(" · ")}</p>` : ""}
-    <div class="chips">${bp.Ingredients.map((g) => itemChip(g.Item.ShortName, g.Amount)).join("") || '<p class="note">No ingredients.</p>'}</div>`);
+    <div class="chips">${bp.Ingredients.map((g) => itemChip(g.Item.ShortName, g.Amount)).join("") || '<p class="note">No ingredients.</p>'}</div>${raw}`);
 }
 
 // ---------- record pages ----------

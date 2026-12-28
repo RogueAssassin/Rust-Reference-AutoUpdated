@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { diffDataset, imageUrl, isWipeDay, nextWipe } from "../assets/shared.mjs";
+import { diffDataset, imageUrl, isWipeDay, nextWipe, rawCost } from "../assets/shared.mjs";
 import { dropOldBranches, pendingBranches, tidyGameFolder } from "../scripts/gamefiles.mjs";
 
 const read = (path) => JSON.parse(readFileSync(new URL(`../data/${path}`, import.meta.url), "utf8"));
@@ -57,4 +57,15 @@ test("damaged state files never stop an update", (t) => {
   mkdirSync(join(game, "next"));
   tidyGameFolder(game);
   assert.ok(!existsSync(join(game, "next")) && existsSync(join(game, "snapshots/public/build.json")));
+});
+
+test("raw materials: parts are expanded and rounded to whole batches once", () => {
+  const bp = (name, amount, ...parts) => ({ Item: { ShortName: name }, CraftAmount: amount, UserCraftable: true, Ingredients: parts.map(([part, n]) => ({ Item: { ShortName: part }, Amount: n })) });
+  const list = [bp("rocket", 1, ["powder", 15], ["explosive", 1]), bp("explosive", 1, ["powder", 10], ["frag", 5]), bp("powder", 10, ["charcoal", 30], ["sulfur", 20])];
+  const map = new Map(list.map((b) => [b.Item.ShortName, b]));
+  // 25 powder across both recipes is three batches of ten.
+  assert.deepEqual(rawCost(list[0], map), [["charcoal", 90], ["sulfur", 60], ["frag", 5]]);
+  // A loop ends instead of running forever.
+  const loop = [bp("a", 1, ["b", 1]), bp("b", 1, ["a", 2])];
+  assert.deepEqual(rawCost(loop[0], new Map(loop.map((b) => [b.Item.ShortName, b]))), [["a", 2]]);
 });
