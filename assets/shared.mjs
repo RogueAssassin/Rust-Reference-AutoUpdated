@@ -159,17 +159,22 @@ export const compatibleAmmo = (weapon, ammo) => Object.keys(ammo).filter((name) 
  * What a weapon does with one kind of ammo, close up against an unprotected body. A melee weapon
  * takes no ammo. Damage per second is while firing; a single-shot weapon includes its reload.
  */
-export function weaponStats(weapon, ammo) {
+export function weaponStats(weapon, ammo, mods = []) {
+  // Attachments multiply together; offsets are added afterwards, as the game does it.
+  const changed = (name, value) => value * mods.reduce((all, m) => all * (m[name]?.Scale ?? 1), 1) + mods.reduce((all, m) => all + (m[name]?.Offset ?? 0), 0);
   const total = (damage) => Object.values(damage).reduce((sum, n) => sum + n, 0);
   if (weapon.Melee) {
     const damage = total(weapon.Melee);
     return { damage, delay: weapon.Delay, dps: damage / weapon.Delay, reach: weapon.Reach };
   }
-  const damage = total(ammo.Damage) * ammo.Count * weapon.Damage;
-  const delay = weapon.Magazine > 1 ? weapon.Delay : Math.max(weapon.Delay, weapon.Reload);
+  const damage = total(ammo.Damage) * ammo.Count * changed("Damage", weapon.Damage);
+  const magazine = Math.ceil(weapon.Magazine * mods.reduce((all, m) => all * (m.Magazine?.Scale ?? 1), 1) - 1e-6);
+  const cycle = changed("Delay", weapon.Delay);
+  const delay = weapon.Magazine > 1 ? cycle : Math.max(cycle, weapon.Reload);
   return {
-    damage, pellets: ammo.Count, rpm: 60 / delay, dps: damage / delay, magazine: weapon.Magazine,
-    reload: weapon.PerShell ? null : weapon.Reload, perRound: weapon.PerShell || null, velocity: ammo.Velocity * weapon.Velocity,
+    damage, pellets: ammo.Count, rpm: 60 / delay, dps: damage / delay, magazine,
+    reload: weapon.PerShell ? null : weapon.Reload, perRound: weapon.PerShell || null, velocity: changed("Velocity", ammo.Velocity * weapon.Velocity),
+    spread: changed("AimCone", weapon.AimCone), hipSpread: changed("HipAimCone", weapon.HipAimCone), recoil: changed("Recoil", 1) * 100,
   };
 }
 
@@ -192,6 +197,19 @@ export function upkeepBrackets(convar, doors) {
   const size = (i) => convar(`decay.bracket_${i}_${doors ? "doorcount" : "blockcount"}`);
   const share = (i) => convar(`decay.bracket_${i}_${doors ? "doorfraction" : "costfraction"}`);
   return doors ? [[size(0), share(0)], [Infinity, share(1)]] : [[size(0), share(0)], [size(1), share(1)], [size(2), share(2)], [Infinity, share(3)]];
+}
+
+/** How much more a cupboard charges when many players are authorised on it. `convar` reads a number or "true". */
+export function upkeepGroup(players, convar) {
+  if (String(convar("decay.upkeep_group_scaling")) !== "true" || players <= 0) return 1;
+  const tier = (i, part) => Number(convar(`decay.upkeep_group_tier_${i}_${part}`));
+  let left = players, extra = 0;
+  for (const i of [0, 1, 2]) {
+    const here = i < 2 ? Math.min(left, Math.max(0, tier(i, "playercount"))) : left;
+    extra += here * tier(i, "increase");
+    left -= here;
+  }
+  return Math.min(1 + extra, Number(convar("decay.upkeep_group_max_multiplier")));
 }
 
 /**
@@ -274,9 +292,16 @@ export function isWipeDay(date) {
   const d = new Date(`${date}T00:00:00Z`);
   return d.getUTCDay() === 4 && d.getUTCDate() <= 7;
 }
+/** The moment of the wipe on that day: Facepunch releases at 19:00 British time, summer or winter. */
+export function wipeTime(date) {
+  const at = Date.parse(`${date}T19:00:00Z`);
+  const hour = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", hour: "2-digit", hourCycle: "h23" }).format(at));
+  return at - (hour - 19) * 3_600_000;
+}
+/** The date of the first wipe still to come. */
 export function nextWipe(from) {
   const d = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth(), from.getUTCDate()));
-  while (!isWipeDay(d.toISOString().slice(0, 10))) d.setUTCDate(d.getUTCDate() + 1);
+  while (!isWipeDay(d.toISOString().slice(0, 10)) || wipeTime(d.toISOString().slice(0, 10)) <= from.getTime()) d.setUTCDate(d.getUTCDate() + 1);
   return d.toISOString().slice(0, 10);
 }
 

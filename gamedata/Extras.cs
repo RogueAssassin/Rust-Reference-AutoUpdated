@@ -2,10 +2,17 @@
 /// <summary>Weapon and ammo stats, ovens and cooking, building costs, and what the NPC shops sell.</summary>
 static class Extras
 {
+    static readonly (string Label, string Field)[] Modifiers =
+    [
+        ("Damage", "projectileDamage"), ("Delay", "repeatDelay"), ("Velocity", "projectileVelocity"), ("Magazine", "magazineCapacity"),
+        ("Recoil", "recoil"), ("AimCone", "sightAimCone"), ("HipAimCone", "hipAimCone"),
+    ];
+
     public static Dictionary<string, object> Arsenal(GameFiles game, Prefabs prefabs, Items items)
     {
         var weapons = new SortedDictionary<string, object>(StringComparer.Ordinal);
         var ammo = new SortedDictionary<string, object>(StringComparer.Ordinal);
+        var mods = new SortedDictionary<string, object>(StringComparer.Ordinal);
         foreach (var (item, use) in items.Uses)
         {
             if (prefabs.Find(use.Held, "primaryMagazine", "repeatDelay") is var (_, gun))
@@ -21,6 +28,16 @@ static class Extras
             else if (prefabs.Find(use.Held, "damageTypes", "repeatDelay", "attackRadius") is var (_, melee))
                 weapons[item] = new { Melee = Prefabs.Damage(melee["damageTypes"]), Delay = Json.Number(melee["repeatDelay"]), Reach = Json.Number(melee["maxDistance"]) };
 
+            // Attachments: only what each one changes is kept, as "multiply by Scale, then add Offset".
+            if (prefabs.Find(use.Held, "magazineCapacity", "repeatDelay", "projectileDamage") is var (_, attachment))
+            {
+                var changes = new Dictionary<string, object>();
+                foreach (var (label, field) in Modifiers)
+                    if (attachment[field] is var change && !change.IsDummy && change["enabled"].AsBool)
+                        changes[label] = new { Scale = Json.Number(change["scalar"]), Offset = Json.Number(change["offset"]) };
+                if (changes.Count > 0) mods[item] = changes;
+            }
+
             if (use.Ammo is { } mod && mod["ammoType"].AsInt != 0 && prefabs.Find(use.Projectile, "damageTypes") is var (_, shot))
                 ammo[item] = new
                 {
@@ -28,7 +45,7 @@ static class Extras
                     Damage = Prefabs.Damage(shot["damageTypes"]),
                 };
         }
-        return new() { ["weapons"] = weapons, ["ammo"] = ammo };
+        return new() { ["weapons"] = weapons, ["ammo"] = ammo, ["mods"] = mods };
     }
 
     public static Dictionary<string, object> Industry(GameFiles game, Prefabs prefabs, Items items)
@@ -41,6 +58,12 @@ static class Extras
                     Speed = oven["smeltSpeed"].AsInt, Temperature = oven["temperature"].AsInt, InputSlots = oven["inputSlots"].AsInt,
                     Fuel = items.ShortNameOf(at.File, oven["fuelType"]),
                 };
+
+        // External walls and gates pay upkeep on their own crafting cost, times this.
+        var walls = new SortedDictionary<string, double>(StringComparer.Ordinal);
+        foreach (var (item, use) in items.Uses)
+            if (prefabs.Find(use.Deployable, "upkeepMultiplier", "highWall") is var (_, upkeep) && upkeep["highWall"].AsBool)
+                walls[item] = Json.Number(upkeep["upkeepMultiplier"]);
 
         // Block name (wall, foundation...) -> how many times the grade's base cost it takes.
         var blocks = new SortedDictionary<string, double>(StringComparer.Ordinal);
@@ -56,7 +79,7 @@ static class Extras
                 foreach (var cost in grade["baseCost.Array"].Children)
                     if (items.ShortNameOf(asset.File, cost["itemDef"]) is { } part) grades[name] = new { Item = part, Amount = Json.Number(cost["amount"]) };
         }
-        return new() { ["ovens"] = ovens, ["cooking"] = items.Cooking, ["blocks"] = blocks, ["grades"] = grades };
+        return new() { ["ovens"] = ovens, ["cooking"] = items.Cooking, ["blocks"] = blocks, ["grades"] = grades, ["walls"] = walls };
     }
 
     /// <summary>

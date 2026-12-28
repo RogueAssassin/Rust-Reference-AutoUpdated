@@ -76,7 +76,7 @@ sudo systemctl start rust-reference-alert       # sends the failure message once
 
 A failed run then posts one message, and at most one every six hours while it keeps failing. To send the test again sooner, remove `/var/lib/rust-reference-alert/last-alert`. Anyone with the address can post to that channel, so keep it private.
 
-**Post news to Discord.** Make a second webhook, in the channel your players read, and add it to the settings file as `NEWS_WEBHOOK=ADDRESS`. The next update (`sudo systemctl start rust-reference`) posts a first message to show it works. After that it posts only when there is a new live Rust build, a new Oxide or Carbon release, new items, or items first seen on a test branch.
+**Post news to Discord.** Make a second webhook, in the channel your players read, and add it to the settings file as `NEWS_WEBHOOK=ADDRESS`. The next update (`sudo systemctl start rust-reference`) posts a first message to show it works. After that it posts only when there is a new live Rust build, a new Oxide or Carbon release, new items, or items first seen on a test branch, plus one countdown line a day for the ten days before each forced wipe and one when it starts.
 
 **Upgrade the code** to the newest version on `main`, keeping data, settings and the nginx site. The server never does this by itself.
 
@@ -91,7 +91,7 @@ echo 'USER ALL=(root) NOPASSWD: /opt/rust-reference/bin/upgrade "", /usr/bin/sys
 sudo chmod 440 /etc/sudoers.d/rust-reference && sudo visudo -c
 ```
 
-**Pictures from the game itself.** New items can take weeks to reach the picture hosts, but the game has them on the day. Steam gives the game only to accounts that own it. Sign in once by scanning a QR code with the Steam mobile app, and every picture comes from there, about 400 MB instead of the whole 56 GB game:
+**Pictures from the game itself.** New items can take weeks to reach the picture hosts, but the game has them on the day. Steam gives the game only to accounts that own it. Sign in once by scanning a QR code with the Steam mobile app, and every picture and item name comes from there, about 400 MB instead of the whole 56 GB game. Ferrite servers ship no item names, so without a sign-in, items added after the switch may show older built-in names:
 
 ```bash
 sudo /opt/rust-reference/bin/steam-login              # --sign-out forgets the account

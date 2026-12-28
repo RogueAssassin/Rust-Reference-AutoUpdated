@@ -114,7 +114,9 @@ export function readBranch(folder, tools, { id, build, updated }) {
     const read = () => {
       rmSync(next, { recursive: true, force: true });
       mkdirSync(next);
-      const names = join(folder, "names");
+      const names = join(folder, "names"), client = join(folder, "client/Bundles/items");
+      // With a Steam sign-in the game itself has newer names than the last Unity server build left behind.
+      if (ferrite && existsSync(client)) cpSync(client, names, { recursive: true, filter: (path) => !path.endsWith(".png") });
       run("reader/RustGameData.dll", [files, next, ...(ferrite && existsSync(names) ? [names] : [])], 10, ["ignore", "ignore", "pipe"]);
     };
     try { read(); } catch {

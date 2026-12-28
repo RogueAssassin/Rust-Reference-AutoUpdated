@@ -104,7 +104,7 @@ fi
 
 echo "Installing the site..."
 mkdir "$HOME_DIR/app.new"
-for path in index.html assets data scripts; do cp -r "$SOURCE/$path" "$HOME_DIR/app.new/"; done
+for path in index.html google06435a96b1f8e68d.html assets data scripts; do cp -r "$SOURCE/$path" "$HOME_DIR/app.new/"; done
 mkdir "$HOME_DIR/app.new/server"
 cp "$SOURCE"/server/{package.json,package-lock.json,alert.mjs,news.mjs,pictures.mjs,update.mjs} "$HOME_DIR/app.new/server/"
 # --ignore-scripts: the picture library ships ready-made, so no downloaded code runs as root.
