@@ -1,11 +1,10 @@
-using AssetsTools.NET;
 
 /// <summary>Health and protection of what gets raided, and the damage of what raids it.</summary>
 static class Raid
 {
     public static Dictionary<string, object> Read(GameFiles game, Prefabs prefabs, Items items)
     {
-        double[]? Protection(Asset owner, AssetTypeValueField pointer) => game.Follow(owner.File, pointer) is { } asset
+        double[]? Protection(Asset owner, Node pointer) => game.Follow(owner.File, pointer) is { } asset
             ? game.Read(asset)["amounts.Array"].Children.Select(Json.Number).ToArray() : null;
         var structures = new List<object>();
         foreach (var asset in game.Behaviours(game.Content, "BuildingGrade"))

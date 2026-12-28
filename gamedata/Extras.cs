@@ -1,5 +1,3 @@
-using AssetsTools.NET;
-using AssetsTools.NET.Extra;
 
 /// <summary>Weapon and ammo stats, ovens and cooking, building costs, and what the NPC shops sell.</summary>
 static class Extras

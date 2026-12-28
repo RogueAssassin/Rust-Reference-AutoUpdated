@@ -1,5 +1,4 @@
 using System.Globalization;
-using AssetsTools.NET;
 using Mono.Cecil;
 using Mono.Cecil.Cil;
 
@@ -11,13 +10,15 @@ sealed class GameCode
 
     public GameCode(string server)
     {
+        // Rust on Ferrite keeps its assemblies in bin/.
         var folder = Path.Combine(server, "RustDedicated_Data/Managed");
+        if (!Directory.Exists(folder)) folder = Path.Combine(server, "bin");
         var resolver = new DefaultAssemblyResolver();
         resolver.AddSearchDirectory(folder);
         module = ModuleDefinition.ReadModule(Path.Combine(folder, "Assembly-CSharp.dll"), new ReaderParameters { AssemblyResolver = resolver });
     }
 
-    public string? EnumName(AssetTypeValueField owner, string type, string field) => EnumName(owner[field].AsInt, type, field);
+    public string? EnumName(Node owner, string type, string field) => EnumName(owner[field].AsInt, type, field);
 
     /// <summary>The name of an enum value, or null for "None".</summary>
     public string? EnumName(int value, string type, string field)

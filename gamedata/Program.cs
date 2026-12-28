@@ -1,19 +1,18 @@
 // Reads Rust's data from the files of a dedicated server and writes it as JSON.
-// Usage: RustGameData SERVER_FOLDER OUTPUT_FOLDER
+// Usage: RustGameData SERVER_FOLDER OUTPUT_FOLDER [ITEM_NAMES_FOLDER]
 using System.Text.Encodings.Web;
 using System.Text.Json;
-using AssetsTools.NET;
 
-if (args.Length != 2)
+if (args.Length is < 2 or > 3)
 {
-    Console.Error.WriteLine("Usage: RustGameData SERVER_FOLDER OUTPUT_FOLDER");
+    Console.Error.WriteLine("Usage: RustGameData SERVER_FOLDER OUTPUT_FOLDER [ITEM_NAMES_FOLDER]");
     return 2;
 }
 var (server, output) = (args[0], args[1]);
-var game = new GameFiles(server);
+var game = GameFiles.Open(server);
 var code = new GameCode(server);
 var paths = new Prefabs(game, code);
-var items = new Items(server, game, paths, code);
+var items = new Items(server, args.ElementAtOrDefault(2), game, paths, code);
 var (prefabs, entities, loot, monuments) = paths.Scan(items);
 var (convars, commands) = code.Console();
 var recyclers = Recyclers.Read(game, code);
@@ -51,5 +50,5 @@ static class Json
 
     /// <summary>Unity stores 0.1 as 0.10000000149; people want to read 0.1.</summary>
     public static double Round(float value) => Math.Round(double.Parse(value.ToString("R", System.Globalization.CultureInfo.InvariantCulture), System.Globalization.CultureInfo.InvariantCulture), 5);
-    public static double Number(AssetTypeValueField field) => Round(field.AsFloat);
+    public static double Number(Node field) => Round(field.AsFloat);
 }
