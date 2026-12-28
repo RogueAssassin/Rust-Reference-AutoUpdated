@@ -1,5 +1,3 @@
-using AssetsTools.NET;
-using AssetsTools.NET.Extra;
 
 /// <summary>Prefab paths, their IDs and the components on them.</summary>
 sealed class Prefabs
@@ -23,7 +21,7 @@ sealed class Prefabs
     public Dictionary<string, List<Asset>> Parts { get; } = [];
 
     /// <summary>The first component of a prefab that has all these fields.</summary>
-    public (Asset Asset, AssetTypeValueField Data)? Find(string? path, params string[] fields)
+    public (Asset Asset, Node Data)? Find(string? path, params string[] fields)
     {
         if (path is null || !Parts.TryGetValue(path, out var parts)) return null;
         foreach (var part in parts)
@@ -35,7 +33,7 @@ sealed class Prefabs
     }
 
     /// <summary>A list of damage entries as damage type number -> amount.</summary>
-    public static Dictionary<int, double> Damage(AssetTypeValueField list)
+    public static Dictionary<int, double> Damage(Node list)
     {
         var total = new Dictionary<int, double>();
         foreach (var entry in list["Array"].Children)
@@ -46,7 +44,7 @@ sealed class Prefabs
     /// <summary>Vending machines: prefab path, the monument it is built into (or null) and the component.</summary>
     public List<(string Path, string? Place, Asset Machine)> Vendors { get; } = [];
 
-    public string? PathOf(AssetTypeValueField reference) => byGuid.GetValueOrDefault(reference["guid"].AsString);
+    public string? PathOf(Node reference) => byGuid.GetValueOrDefault(reference["guid"].AsString);
     public uint IdOf(string path) => ids.GetValueOrDefault(path);
     /// <summary>Every prefab the game has an ID for, with the game's own components on its top object.</summary>
     public (List<object> Prefabs, List<object> Entities, Dictionary<uint, object> Loot, List<object> Monuments) Scan(Items items)
@@ -58,9 +56,9 @@ sealed class Prefabs
         var fillsLoot = new Dictionary<string, bool>();
         foreach (var scene in game.Scenes)
         {
-            foreach (var (path, root) in game.PrefabRoots(scene))
+            foreach (var (path, file, root) in game.PrefabRoots(scene))
             {
-                var components = game.Components(scene, root).Where(c => c.Info.TypeId == (int)AssetClassID.MonoBehaviour)
+                var components = game.Components(file, root).Where(c => c.IsScript)
                     .Select(c => (Class: game.ClassOf(c), Asset: c)).Where(c => c.Class != "").ToList();
                 Parts[path] = components.Select(c => c.Asset).ToList();
                 var id = IdOf(path);
@@ -71,7 +69,7 @@ sealed class Prefabs
                 foreach (var c in components)
                     if (c.Class is "NPCVendingMachine" or "InvisibleVendingMachine") Vendors.Add((path, null, c.Asset));
                 if (components.FirstOrDefault(c => c.Class == "MonumentInfo") is { Class: not null } monument)
-                    monuments.Add(Monument(path, id, scene, root, game.Read(monument.Asset)));
+                    monuments.Add(Monument(path, id, file, root, game.Read(monument.Asset)));
                 if (!live.ContainsKey(path)) continue;
                 foreach (var c in components)
                 {
@@ -86,7 +84,7 @@ sealed class Prefabs
     }
 
     /// <summary>Counts what stands in a monument by walking through everything placed in it.</summary>
-    object Monument(string path, uint id, AssetsFileInstance scene, AssetTypeValueField root, AssetTypeValueField info)
+    object Monument(string path, uint id, GameFile scene, Node root, Node info)
     {
         var found = new SortedDictionary<string, int>(StringComparer.Ordinal);
         var place = game.Text(info["displayPhrase"]) ?? Path.GetFileNameWithoutExtension(path);
@@ -95,11 +93,11 @@ sealed class Prefabs
         while (open.TryPop(out var next))
         {
             var transform = game.Read(next);
-            foreach (var child in transform["m_Children.Array"].Children) if (game.Follow(scene, child) is { } asset) open.Push(asset);
-            if (game.Follow(scene, transform["m_GameObject"]) is not { } owner) continue;
-            foreach (var c in game.Components(scene, game.Read(owner)))
+            foreach (var child in transform["m_Children.Array"].Children) if (game.Follow(next.File, child) is { } asset) open.Push(asset);
+            if (game.Follow(next.File, transform["m_GameObject"]) is not { } owner) continue;
+            foreach (var c in game.Components(owner.File, game.Read(owner)))
             {
-                if (c.Info.TypeId != (int)AssetClassID.MonoBehaviour) continue;
+                if (!c.IsScript) continue;
                 if (game.ClassOf(c) is "NPCVendingMachine" or "InvisibleVendingMachine") Vendors.Add((path, place, c));
                 switch (game.ClassOf(c))
                 {

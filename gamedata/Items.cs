@@ -1,6 +1,4 @@
 using System.Text.Json;
-using AssetsTools.NET;
-using AssetsTools.NET.Extra;
 
 /// <summary>Items, blueprints, item stats and loot tables.</summary>
 sealed class Items
@@ -19,17 +17,19 @@ sealed class Items
     sealed record Texts(string? Name, string? Description);
     readonly Dictionary<string, Texts> texts = [];
 
-    public Items(string server, GameFiles game, Prefabs prefabs, GameCode code)
+    public Items(string server, string? names, GameFiles game, Prefabs prefabs, GameCode code)
     {
         (this.game, this.prefabs, this.code) = (game, prefabs, code);
         var definitions = game.Behaviours(game.Items, "ItemDefinition").Select(a => (Asset: a, Data: game.Read(a))).ToList();
         foreach (var (asset, data) in definitions)
         {
             var file = Path.Combine(server, "Bundles/items", data["shortname"].AsString + ".json");
+            // Rust on Ferrite ships no such files: take the ones an earlier build had.
+            if (!File.Exists(file) && names is not null) file = Path.Combine(names, data["shortname"].AsString + ".json");
             if (File.Exists(file)) texts[data["shortname"].AsString] = JsonSerializer.Deserialize<Texts>(File.ReadAllText(file))!;
             byAsset[asset.Key] = Reference(data);
         }
-        foreach (var (_, data) in definitions) Add(data);
+        foreach (var (asset, data) in definitions) Add(asset.File, data);
         AddResearchCosts();
     }
 
@@ -37,10 +37,10 @@ sealed class Items
 
     public SortedDictionary<string, object> Cooking { get; } = new(StringComparer.Ordinal);
 
-    public string? ShortNameOf(AssetsFileInstance from, AssetTypeValueField pointer) => Item(from, pointer)?["ShortName"] as string;
+    public string? ShortNameOf(GameFile from, Node pointer) => Item(from, pointer)?["ShortName"] as string;
 
     /// <summary>The prefabs an item places, is held as and shoots, by shortname.</summary>
-    public Dictionary<string, (string? Deployable, string? Held, string? Projectile, AssetTypeValueField? Splash, AssetTypeValueField? Ammo)> Uses { get; } = [];
+    public Dictionary<string, (string? Deployable, string? Held, string? Projectile, Node? Splash, Node? Ammo)> Uses { get; } = [];
 
     /// <summary>A skin is researched as its base item. Null means a research table refuses it.</summary>
     void AddResearchCosts()
@@ -62,23 +62,22 @@ sealed class Items
     // A few entries hold an untranslated token such as "#clothingmannequin".
     static string? Known(string? text) => text is { Length: > 0 } && text[0] != '#' ? text : null;
 
-    Dictionary<string, object?> Reference(AssetTypeValueField d) => new()
+    Dictionary<string, object?> Reference(Node d) => new()
     {
         ["Id"] = d["itemid"].AsInt,
         ["ShortName"] = d["shortname"].AsString,
         ["DisplayName"] = Known(texts.GetValueOrDefault(d["shortname"].AsString)?.Name) ?? game.Text(d["displayName"]) ?? d["shortname"].AsString,
     };
 
-    Dictionary<string, object?>? Item(AssetsFileInstance from, AssetTypeValueField pointer) =>
+    Dictionary<string, object?>? Item(GameFile from, Node pointer) =>
         game.Follow(from, pointer) is { } asset ? byAsset.GetValueOrDefault(asset.Key) : null;
 
-    void Add(AssetTypeValueField d)
+    void Add(GameFile file, Node d)
     {
-        var file = game.Items;
         var components = game.Components(file, game.Read(game.Follow(file, d["m_GameObject"])!.Value))
-            .Where(c => c.Info.TypeId == (int)AssetClassID.MonoBehaviour)
+            .Where(c => c.IsScript)
             .Select(c => (Class: game.ClassOf(c), Asset: c)).Where(c => c.Class != "ItemDefinition").ToList();
-        AssetTypeValueField? Mod(string name) =>
+        Node? Mod(string name) =>
             components.FirstOrDefault(c => c.Class == name) is { Class: not null } found ? game.Read(found.Asset) : null;
         object? Prefab(string name) => Mod(name) is { } mod && prefabs.PathOf(mod["entityPrefab"]) is { } path
             ? new { ResourcePath = path, ResourceID = prefabs.IdOf(path) } : null;
@@ -182,10 +181,10 @@ sealed class Items
 
     // ---------- loot, in the shape assets/shared.mjs works the chances out from ----------
 
-    string[] Eras(AssetTypeValueField list, string type, string field) =>
+    string[] Eras(Node list, string type, string field) =>
         list["Array"].Children.Select(e => code.EnumName(e.AsInt, type, field) ?? "None").ToArray();
 
-    Dictionary<string, object?>? Spawn(AssetsFileInstance from, AssetTypeValueField pointer)
+    Dictionary<string, object?>? Spawn(GameFile from, Node pointer)
     {
         if (game.Follow(from, pointer) is not { } asset) return null;
         if (spawns.TryGetValue(asset.Key, out var known)) return known;

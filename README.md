@@ -56,7 +56,7 @@ The server keeps its own WebP copies in 512 and 128 px, so visitors load nothing
 
 ## Running locally
 
-Any static file server works, for example `npx serve .`. The scripts need Node 22 or newer (the workflow uses Node 24 LTS) and have no dependencies. With a Rust server on your PC, `dotnet run -c Release --project gamedata SERVER_FOLDER game/snapshots/public` reads it without downloading anything; add a `build.json` with `{ "build": 0, "updated": "2026-01-01T00:00:00Z" }` next to its output.
+Any static file server works, for example `npx serve .`. The scripts need Node 22 or newer (the workflow uses Node 24 LTS) and have no dependencies. With a Rust server on your PC, `dotnet run -c Release --project gamedata SERVER_FOLDER game/snapshots/public` reads it without downloading anything (Unity and Ferrite servers both work); add a `build.json` with `{ "build": 0, "updated": "2026-01-01T00:00:00Z" }` next to its output.
 
 ```bash
 node scripts/versions.mjs
