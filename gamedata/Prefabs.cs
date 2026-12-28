@@ -22,6 +22,30 @@ sealed class Prefabs
     /// <summary>The components on the top object of every prefab, filled by Scan.</summary>
     public Dictionary<string, List<Asset>> Parts { get; } = [];
 
+    /// <summary>The first component of a prefab that has all these fields.</summary>
+    public (Asset Asset, AssetTypeValueField Data)? Find(string? path, params string[] fields)
+    {
+        if (path is null || !Parts.TryGetValue(path, out var parts)) return null;
+        foreach (var part in parts)
+        {
+            var data = game.Read(part);
+            if (fields.All(f => !data[f].IsDummy)) return (part, data);
+        }
+        return null;
+    }
+
+    /// <summary>A list of damage entries as damage type number -> amount.</summary>
+    public static Dictionary<int, double> Damage(AssetTypeValueField list)
+    {
+        var total = new Dictionary<int, double>();
+        foreach (var entry in list["Array"].Children)
+            total[entry["type"].AsInt] = total.GetValueOrDefault(entry["type"].AsInt) + Json.Number(entry["amount"]);
+        return total;
+    }
+
+    /// <summary>Vending machines: prefab path, the monument it is built into (or null) and the component.</summary>
+    public List<(string Path, string? Place, Asset Machine)> Vendors { get; } = [];
+
     public string? PathOf(AssetTypeValueField reference) => byGuid.GetValueOrDefault(reference["guid"].AsString);
     public uint IdOf(string path) => ids.GetValueOrDefault(path);
     /// <summary>Every prefab the game has an ID for, with the game's own components on its top object.</summary>
@@ -44,6 +68,8 @@ sealed class Prefabs
                 var record = new { Type = (string?)null, Path = path, Name = Path.GetFileNameWithoutExtension(path), Components = components.Select(c => c.Class).ToArray(), ID = id };
                 prefabs[path] = record;
                 if (entities.Contains(path)) live[path] = record;
+                foreach (var c in components)
+                    if (c.Class is "NPCVendingMachine" or "InvisibleVendingMachine") Vendors.Add((path, null, c.Asset));
                 if (components.FirstOrDefault(c => c.Class == "MonumentInfo") is { Class: not null } monument)
                     monuments.Add(Monument(path, id, scene, root, game.Read(monument.Asset)));
                 if (!live.ContainsKey(path)) continue;
@@ -63,6 +89,7 @@ sealed class Prefabs
     object Monument(string path, uint id, AssetsFileInstance scene, AssetTypeValueField root, AssetTypeValueField info)
     {
         var found = new SortedDictionary<string, int>(StringComparer.Ordinal);
+        var place = game.Text(info["displayPhrase"]) ?? Path.GetFileNameWithoutExtension(path);
         void Count(string what) => found[what] = found.GetValueOrDefault(what) + 1;
         var open = new Stack<Asset>([game.Components(scene, root).First()]);
         while (open.TryPop(out var next))
@@ -73,6 +100,7 @@ sealed class Prefabs
             foreach (var c in game.Components(scene, game.Read(owner)))
             {
                 if (c.Info.TypeId != (int)AssetClassID.MonoBehaviour) continue;
+                if (game.ClassOf(c) is "NPCVendingMachine" or "InvisibleVendingMachine") Vendors.Add((path, place, c));
                 switch (game.ClassOf(c))
                 {
                     case "Recycler" or "ResearchTable" or "RepairBench" or "NPCVendingMachine" or "NPCDwelling" or "NPCShopKeeper" or "MixingTable" or "OilRefinery": Count(game.ClassOf(c)); break;

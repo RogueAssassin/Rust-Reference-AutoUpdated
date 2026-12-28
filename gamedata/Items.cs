@@ -35,8 +35,12 @@ sealed class Items
 
     readonly Dictionary<string, (int Rarity, bool Starter, bool Researchable)> research = [];
 
+    public SortedDictionary<string, object> Cooking { get; } = new(StringComparer.Ordinal);
+
+    public string? ShortNameOf(AssetsFileInstance from, AssetTypeValueField pointer) => Item(from, pointer)?["ShortName"] as string;
+
     /// <summary>The prefabs an item places, is held as and shoots, by shortname.</summary>
-    public Dictionary<string, (string? Deployable, string? Held, string? Projectile, AssetTypeValueField? Splash)> Uses { get; } = [];
+    public Dictionary<string, (string? Deployable, string? Held, string? Projectile, AssetTypeValueField? Splash, AssetTypeValueField? Ammo)> Uses { get; } = [];
 
     /// <summary>A skin is researched as its base item. Null means a research table refuses it.</summary>
     void AddResearchCosts()
@@ -120,7 +124,13 @@ sealed class Items
         All.Add(item);
         string? Path(string mod, string field) => Mod(mod) is { } found ? prefabs.PathOf(found[field]) : null;
         Uses[shortName] = (Path("ItemModDeployable", "entityPrefab"), Path("ItemModEntity", "entityPrefab"), Path("ItemModProjectile", "projectileObject") ?? Path("ItemModProjectileSpawn", "projectileObject"),
-            Mod("ItemModProjectileRadialDamage"));
+            Mod("ItemModProjectileRadialDamage"), Mod("ItemModProjectile") ?? Mod("ItemModProjectileSpawn"));
+        if (Mod("ItemModCookable") is { } cook && Item(file, cook["becomeOnCooked"]) is { } cooked)
+            Cooking[shortName] = new
+            {
+                Into = cooked["ShortName"], Amount = Json.Number(cook["amountOfBecome"]), Seconds = Json.Number(cook["cookTime"]),
+                LowTemp = cook["lowTemp"].AsInt, HighTemp = cook["highTemp"].AsInt,
+            };
 
         var bp = Mod("ItemBlueprint");
         if (bp is not null) research[shortName] = (d["rarity"].AsInt, bp["defaultBlueprint"].AsBool, bp["isResearchable"].AsBool);

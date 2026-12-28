@@ -7,6 +7,9 @@ The source of [api.roguegaming.com.au](https://api.roguegaming.com.au/): a searc
 - **Items** with pictures, IDs, stack sizes, crafting recipes, "used to craft" and skin cross-links.
 - **Blueprints**, **Entities**, **Prefabs**, **ConVars** and **Commands**, each searchable and filterable.
 - **Loot**: every crate, barrel and stash with drop chances, and "found in" on each item.
+- **Raiding**, **Weapons** (with side-by-side comparison) and **Shops**: what it takes to get through, what weapons do and what NPC vending machines charge.
+- **Calculators** for crafting, base upkeep and smelting.
+- A page of its own for every item (`items/rifle.ak/`), so links preview properly in Discord and can be found by Google.
 - **Monuments**: tier, size, keycards and services.
 - **Updates**: what each game update added, what the test branches will change next, and the sync log.
 - **Versions**: current Rust server, Oxide and Carbon builds, test branches and preview builds.
@@ -26,7 +29,7 @@ Everything is plain JSON (CORS enabled, no key).
 | `api/v1/blueprints.json` | Blueprints with ingredients as shortname references |
 | `data/current/{dataset}.json` | Full datasets (`items`, `blueprints`, `entities`, `prefabs`, `convars`, `commands`) |
 | `data/metadata.json` | Counts, SHA-256 hashes and change timestamps per dataset |
-| `data/atlas/{file}.json` | `loot`, `stats`, `recyclers`, `raid`, `timeline`, `branches` and `monuments` |
+| `data/atlas/{file}.json` | `loot`, `stats`, `recyclers`, `raid`, `arsenal`, `industry`, `shops`, `timeline`, `branches` and `monuments` |
 | `data/versions.json` | Current Rust server, Oxide and Carbon versions with release dates |
 | `data/changelog.json` | Records added, removed and changed by each sync |
 | `data/images.json` | Picture URL templates and the items that need the fallback host or have no picture |

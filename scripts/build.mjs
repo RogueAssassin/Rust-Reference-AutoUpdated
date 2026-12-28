@@ -6,6 +6,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildApi } from "./api.mjs";
+import { itemPages } from "./pages.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (path) => JSON.parse(readFileSync(join(ROOT, path), "utf8"));
@@ -56,4 +57,19 @@ const stamp = (path, replacements) => {
 stamp("index.html", ["assets/style.css", "assets/app.js", "assets/logo.svg"]);
 stamp("assets/app.js", ["./shared.mjs", "assets/logo.svg"]);
 
-console.log(`Wrote ${Object.keys(files).length} API files.`);
+// Published copy only, from the stamped page: a page of its own for every item.
+rmSync(join(ROOT, "items"), { recursive: true, force: true });
+const pages = itemPages({
+  items: read("data/current/items.json"),
+  blueprints: read("data/current/blueprints.json"),
+  images: read("data/images.json"),
+  template: readFileSync(join(ROOT, "index.html"), "utf8"),
+  site: process.env.SITE_URL,
+});
+for (const [path, text] of Object.entries(pages)) {
+  const target = join(ROOT, path);
+  mkdirSync(dirname(target), { recursive: true });
+  writeFileSync(target, text);
+}
+
+console.log(`Wrote ${Object.keys(files).length} API files and ${Object.keys(pages).length} item pages and indexes.`);

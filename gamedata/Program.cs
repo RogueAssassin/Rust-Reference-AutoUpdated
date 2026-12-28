@@ -18,6 +18,9 @@ var (prefabs, entities, loot, monuments) = paths.Scan(items);
 var (convars, commands) = code.Console();
 var recyclers = Recyclers.Read(game, code);
 var raid = Raid.Read(game, paths, items);
+var arsenal = Extras.Arsenal(game, paths, items);
+var industry = Extras.Industry(game, paths, items);
+var shops = Extras.Shops(game, paths, items);
 
 Directory.CreateDirectory(output);
 Save("items", items.All, items.All.Count);
@@ -31,6 +34,9 @@ Save("stats", items.Stats, items.Stats.Count);
 Save("monuments", monuments, monuments.Count);
 Save("recyclers", recyclers, recyclers.Count);
 Save("raid", raid, raid.Count);
+Save("arsenal", arsenal, arsenal.Count);
+Save("industry", industry, industry.Count);
+Save("shops", new { machines = shops }, shops.Count);
 return 0;
 
 void Save(string name, object value, int count)
