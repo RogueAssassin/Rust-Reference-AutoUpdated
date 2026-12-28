@@ -75,7 +75,7 @@ export function readBranch(folder, tools, { id, build, updated }) {
   const list = join(folder, "files.txt");
   const run = (dll, args, minutes, stdio) => execFileSync(join(tools, "dotnet/dotnet"), [join(tools, dll), ...args], {
     cwd: folder, stdio, timeout: minutes * 60_000, killSignal: "SIGKILL", maxBuffer: 64 * 1024 * 1024,
-    env: { PATH: process.env.PATH, HOME: home, DOTNET_ROOT: join(tools, "dotnet"), DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: "1", DOTNET_gcServer: "0" },
+    env: { PATH: process.env.PATH, HOME: home, DOTNET_ROOT: join(tools, "dotnet"), DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: "1", DOTNET_gcServer: "0", DOTNET_GCConserveMemory: "7" },
   });
   const failed = readJson(failedPath, {});
   let unsupported = false;
