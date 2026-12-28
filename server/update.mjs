@@ -14,6 +14,7 @@ import { closeSync, copyFileSync, cpSync, existsSync, fsyncSync, lstatSync, mkdi
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { imageUrl } from "../assets/shared.mjs";
+import { news } from "./news.mjs";
 import { dropOldBranches, pendingBranches, readBranch, tidyGameFolder } from "../scripts/gamefiles.mjs";
 import { downloadPictures, gamePictures, pendingPictures, steamAccount } from "../scripts/gamepictures.mjs";
 import { fetchVersions } from "../scripts/versions.mjs";
@@ -112,6 +113,14 @@ if (INBOX && existsSync(INBOX)) for (const file of readdirSync(INBOX).sort()) {
 }
 const received = createHash("sha256").update(JSON.stringify(inbox)).digest("hex").slice(0, 16);
 
+/** Posts what is new on the published site to Discord, when NEWS_WEBHOOK is set. It never fails an update. */
+async function announce() {
+  try {
+    const sent = await news({ webhook: process.env.NEWS_WEBHOOK, site: process.env.SITE_URL, folder: join(STATE, "public/data"), memory: join(STATE, "news.json") });
+    if (sent) console.log("News posted to Discord.");
+  } catch (error) { console.warn(`News: ${error.message}`); }
+}
+
 // 1. Version numbers are three small requests, so they are checked on every run.
 const { versions, changed, failed } = await fetchVersions(readJson(versionsPath, {}));
 const branches = versions.rust ?? [];
@@ -149,6 +158,7 @@ if (!reasons.length) {
     process.exit(1); // shows up in systemctl --failed
   }
   console.log("Nothing new.");
+  await announce();
   process.exit(0);
 }
 console.log(`Updating (${reasons.join("; ")}).`);
@@ -265,6 +275,7 @@ const old = readdirSync(RELEASES).map(Number).filter(Number.isInteger).sort((a, 
 for (const release of old) if (String(release) !== liveRelease()) remove(join(RELEASES, String(release)));
 tidyPictures();
 console.log(`Published build ${build}.`);
+await announce();
 if (problems.length) {
   console.error(problems.join("\n"));
   process.exitCode = 1; // the site is live, but systemd should show that a source failed

@@ -1299,11 +1299,13 @@ const additions = (r) => r.items.length + r.entities.length + r.convars.length +
 const changeCount = (changes) => Object.values(changes).reduce((sum, c) => sum + c.added.length + c.removed.length + c.changed.length, 0);
 /** Branches built after the live game: these preview the next update. */
 const comingBranches = (data) => data.branches.filter((b) => b.updated > data.updated);
-/** Branches that change exactly the same things are shown once, under all their names. */
-function groupBranches(branches) {
+/** Rust is moving from Unity to the Ferrite engine; builds of both are around meanwhile. */
+const engineLabel = (engine) => (engine ? pill(engine === "ferrite" ? ["Rust Ferrite", "info"] : ["Rust Unity", ""]) : "");
+/** Branches on one engine that change exactly the same things are shown once, under all their names. */
+function groupBranches(branches, engines = {}) {
   const groups = new Map();
   for (const b of branches) {
-    const id = changeCount(b.changes) ? JSON.stringify(b.changes) : "same";
+    const id = `${engines[b.id]} ${changeCount(b.changes) ? JSON.stringify(b.changes) : "same"}`;
     if (groups.has(id)) groups.get(id).push(b); else groups.set(id, [b]);
   }
   return [...groups.values()];
@@ -1367,7 +1369,7 @@ async function renderUpcoming() {
     const [b] = group;
     const { items, entities, commands } = b.changes, total = changeCount(b.changes);
     const fields = (c) => Object.entries(c.fields).map(([f, [from, to]]) => `${esc(f)}: ${esc(shownValue(from))} → ${esc(shownValue(to))}`).join(", ");
-    return `<section class="release"><div class="release-head"><h2 class="mono">${group.map((x) => esc(x.id)).join(", ")}</h2><small>${group.length > 1 ? "latest " : ""}built ${esc(ago(b.updated))}</small>${total ? deltas({
+    return `<section class="release"><div class="release-head"><h2 class="mono">${group.map((x) => esc(x.id)).join(", ")}</h2>${engineLabel(data.engines?.[b.id])}<small>${group.length > 1 ? "latest " : ""}built ${esc(ago(b.updated))}</small>${total ? deltas({
       added: items.added.length + entities.added.length + commands.added.length,
       changed: items.changed.length + commands.changed.length,
       removed: items.removed.length + entities.removed.length + commands.removed.length }) : `<span class="note">${b.updated > data.updated ? "Matches the live game" : "Nothing extra"}</span>`}</div>
@@ -1384,8 +1386,8 @@ async function renderUpcoming() {
   const unreadable = data.unreadable ?? [];
   show(`<div class="page">${head}
     ${unreadable.length ? `<p class="note">Not compared: <code>${unreadable.map(esc).join("</code>, <code>")}</code>. These builds run on Rust's new engine, which stores its files in a different format.</p>` : ""}
-    ${groupBranches(coming).map(branch).join("") || message("Nothing newer than the live game", "No test branch has been built since the last public update.")}
-    ${older.length ? `<details class="older" open><summary>Older test branches (${num(older.length)})</summary><p class="note">Built before the live game. Only what they have and the live game doesn't is shown: it may be unreleased, or may since have been removed.</p>${groupBranches(older).map(branch).join("")}</details>` : ""}</div>`);
+    ${groupBranches(coming, data.engines).map(branch).join("") || message("Nothing newer than the live game", "No test branch has been built since the last public update.")}
+    ${older.length ? `<details class="older" open><summary>Older test branches (${num(older.length)})</summary><p class="note">Built before the live game. Only what they have and the live game doesn't is shown: it may be unreleased, or may since have been removed.</p>${groupBranches(older, data.engines).map(branch).join("")}</details>` : ""}</div>`);
 }
 
 const loadVersions = () => fetchJson("data/versions.json", null).catch(() => null);
@@ -1395,21 +1397,22 @@ function modStatus(rust, released) {
   return pill(released >= rust.updated ? ["Released after this Rust build", "ok"] : ["No release since this Rust build", "warn"]);
 }
 async function renderVersions() {
-  const versions = await loadVersions();
+  const [versions, ahead] = await Promise.all([loadVersions(), atlas("branches", null)]);
   if (state.tab !== "versions") return;
+  const engine = (id) => engineLabel(ahead?.engines?.[id]);
   const head = `<div class="page-head"><h1>Versions</h1><p>Current builds of the Rust server, Oxide and Carbon. A small Rust patch doesn't always need a new Oxide or Carbon release.</p></div>${updateTabs()}`;
   if (!versions) { show(`<div class="page">${head}${message("Version data isn't available", "It will come back with the next sync.")}</div>`); return; }
   const [live, ...branches] = versions.rust ?? [], [oxide, ...olderOxide] = versions.oxide ?? [], [carbon, ...previews] = versions.carbon ?? [];
   const main = (name, version, at, note, status, url) => `<section class="panel version"><h2>${name}</h2><b class="mono">${esc(version)}</b><p>${esc(note)} <time datetime="${esc(at)}" title="${esc(when(at))}">${esc(ago(at))}</time></p>${status}<div class="version-actions">${copyButton("Copy version", version, false, `Copy ${name} version`)}${url ? `<a class="action" href="${esc(url)}" target="_blank" rel="noopener" aria-label="${name} release on GitHub (new tab)">Release</a>` : ""}</div></section>`;
-  const table = (title, note, rows) => (rows.length ? `<section class="panel"><h2>${title}</h2><p class="note">${note}</p>${rows.map(([name, version, at, url]) => `<div class="kv"><span>${esc(name)}</span><b>${url ? `<a class="mono" href="${esc(url)}" target="_blank" rel="noopener" aria-label="${esc(name)} ${esc(version)} on GitHub (new tab)">${esc(version)}</a>` : `<span class="mono">${esc(version)}</span>`} <i title="${esc(when(at))}">${esc(ago(at))}</i></b></div>`).join("")}</section>` : "");
+  const table = (title, note, rows) => (rows.length ? `<section class="panel"><h2>${title}</h2><p class="note">${note}</p>${rows.map(([name, version, at, url, label = ""]) => `<div class="kv"><span>${esc(name)} ${label}</span><b>${url ? `<a class="mono" href="${esc(url)}" target="_blank" rel="noopener" aria-label="${esc(name)} ${esc(version)} on GitHub (new tab)">${esc(version)}</a>` : `<span class="mono">${esc(version)}</span>`} <i title="${esc(when(at))}">${esc(ago(at))}</i></b></div>`).join("")}</section>` : "");
   const oldest = Object.values(versions.checked).filter(Boolean).sort()[0];
   show(`<div class="page">${head}
     <div class="versions">
-      ${live ? main("Rust server", live.build, live.updated, "Live build, updated", pill(["Steam build ID"])) : ""}
+      ${live ? main("Rust server", live.build, live.updated, "Live build, updated", engine("public") || pill(["Steam build ID"])) : ""}
       ${oxide ? main("Oxide", oxide.version, oxide.released, "Released", modStatus(live, oxide.released), oxide.url) : ""}
       ${carbon ? main("Carbon", carbon.version, carbon.released, "Production build, released", modStatus(live, carbon.released), carbon.url) : ""}
     </div>
-    ${table("Rust test branches", "Steam build IDs of the server's other branches.", branches.map((b) => [b.id, b.build, b.updated]))}
+    ${table("Rust test branches", "Steam build IDs of the server's other branches.", branches.map((b) => [b.id, b.build, b.updated, undefined, engine(b.id)]))}
     ${table("Carbon preview builds", "For test servers. Ferrite builds are for Rust's .NET 11 server.", previews.map((b) => [b.name, b.version, b.released, b.url]))}
     ${table("Earlier Oxide releases", "With the Rust version each one was patched for, where its notes say so.", olderOxide.map((r) => [r.rust ? `For Rust ${r.rust}` : "Release", r.version, r.released, r.url]))}
     ${oldest ? `<p class="note">Checked ${esc(ago(oldest))}. Also available as <a href="data/versions.json">data/versions.json</a>.</p>` : ""}</div>`);

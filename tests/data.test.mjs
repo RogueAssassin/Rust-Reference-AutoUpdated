@@ -51,7 +51,7 @@ test("damaged state files never stop an update", (t) => {
     assert.deepEqual(pendingBranches(game, tools, branches).map((b) => b.id), ["public", "staging"]);
     dropOldBranches(game, branches);
   }
-  writeFileSync(join(game, "snapshots/public/build.json"), JSON.stringify({ build: 1, reader: "v1" }));
+  writeFileSync(join(game, "snapshots/public/build.json"), JSON.stringify({ build: 1, reader: "v1", engine: "unity" }));
   writeFileSync(join(game, "failed.json"), JSON.stringify({ staging: { build: "2", reader: "v1", at: "2020-01-01T00:00:00Z", unsupported: true } }));
   assert.deepEqual(pendingBranches(game, tools, branches), []);
   assert.deepEqual(pendingBranches(game, tools, [{ id: "staging", build: "3" }]).map((b) => b.id), ["staging"]);
