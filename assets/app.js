@@ -1,4 +1,4 @@
-import { DATASETS, categoryName, rarityName, imageUrl, keyOf as sharedKey, nextWipe, usedInIndex, rawCost } from "./shared.mjs";
+import { DATASETS, categoryName, rarityName, imageUrl, keyOf as sharedKey, nextWipe, usedInIndex, rawCost, recycleOutput } from "./shared.mjs";
 
 const $ = (selector) => document.querySelector(selector);
 const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -32,7 +32,7 @@ const load = (dataset) => (sets[dataset] ??= (LOADERS[dataset]?.()
 const keyOf = (dataset, record) => (LOADERS[dataset] ? record.id : sharedKey(dataset, record));
 
 let images = { fallback: [], missing: [] };
-const lookup = { items: new Map(), blueprints: new Map(), usedIn: new Map(), skins: new Map(), itemByPrefab: new Map() };
+const lookup = { items: new Map(), blueprints: new Map(), usedIn: new Map(), skins: new Map(), itemByPrefab: new Map(), recyclers: {} };
 let timeline = NO_TIMELINE;
 const firstSeen = { items: new Map(), entities: new Map(), convars: new Map(), commands: new Map() }; // key -> date
 const recent = {}; // dataset -> { fresh: Set, updated: Set } since the last forced wipe
@@ -430,8 +430,7 @@ function craftingPanel(bp) {
     ["Craft time", duration(bp.Time)],
     ["Yields", `×${num(bp.CraftAmount)}`],
     bp.ResearchCost !== undefined && ["Research table", bp.ResearchCost === null ? "Not possible" : `${num(bp.ResearchCost)} scrap`],
-    bp.ScrapFromRecycle > 0 && ["Recycles to", `${num(bp.ScrapFromRecycle)} scrap`],
-  ].filter(Boolean);
+    ].filter(Boolean);
   const notes = [
     bp.NeedsSteamDLC && "Requires Steam DLC",
     bp.NeedsSteamItem && "Requires a Steam item",
@@ -446,6 +445,30 @@ function craftingPanel(bp) {
     <div class="facts">${facts.map(([label, value]) => `<div><small>${esc(label)}</small><b>${esc(value)}</b></div>`).join("")}</div>
     ${notes.length ? `<p class="note">${notes.map(esc).join(" · ")}</p>` : ""}
     <div class="chips">${bp.Ingredients.map((g) => itemChip(g.Item.ShortName, g.Amount)).join("") || '<p class="note">No ingredients.</p>'}</div>${raw}`);
+}
+
+// The recyclers players meet, worst first. [label, type in recyclers.json, powered]
+const RECYCLERS = [["Safe zone", "Yellow"], ["Green", "Green"], ["Green, powered", "Green", true], ["Red", "Red"]];
+const FOOD = 7; // the game refuses to recycle food
+
+function recyclingPanel(bp) {
+  const columns = RECYCLERS.flatMap(([label, type, powered]) => {
+    const config = lookup.recyclers[type];
+    const efficiency = powered ? config?.EfficiencyPowergridStage > 0 && config.PowergridEfficiency : config?.Efficiency;
+    return efficiency ? [{ label, efficiency, output: recycleOutput(bp, efficiency) }] : [];
+  });
+  if (lookup.items.get(bp.Item.ShortName)?.Category === FOOD || !columns[0]?.output.length) return "";
+  const stage = (type, key) => lookup.recyclers[type]?.[key];
+  const needs = [
+    stage("Green", "EfficiencyPowergridStage") > 0 && `Green counts as powered from power grid stage ${stage("Green", "EfficiencyPowergridStage")}.`,
+    stage("Red", "RequiredPowergridStage") > 0 && `Red only runs from stage ${stage("Red", "RequiredPowergridStage")}.`,
+  ].filter(Boolean);
+  return panel("Recycling", `
+    <p class="note">Average return for one undamaged item. A fraction is the chance of getting one. ${needs.join(" ")}</p>
+    <div class="yields"><table>
+      <thead><tr><th scope="col">You get</th>${columns.map((c) => `<th scope="col">${esc(c.label)}<small>${percent(c.efficiency)}</small></th>`).join("")}</tr></thead>
+      <tbody>${columns[0].output.map(([name], row) => `<tr><th scope="row"><a href="${link("items", name)}">${icon(name)}<span>${esc(lookup.items.get(name)?.DisplayName ?? name)}</span></a></th>${columns.map((c) => `<td>${num(Math.round(c.output[row][1] * 100) / 100)}</td>`).join("")}</tr>`).join("")}</tbody>
+    </table></div>`);
 }
 
 // ---------- record pages ----------
@@ -628,7 +651,7 @@ function itemDetail(item, tab, stats, loot) {
         ]))}
         ${behaviour.length ? panel("Behaviour", kv(behaviour)) : ""}
         ${mods.length ? panel("Item mods", tags(mods)) : ""}`],
-      bp && ["crafting", "Crafting", craftingPanel(bp)],
+      bp && ["crafting", "Crafting", craftingPanel(bp) + recyclingPanel(bp)],
       foundIn.length && ["found", `Found in ${foundIn.length}`, panel("Containers that can drop this", LOOT_NOTE + `<div class="drops">${foundIn.map(({ table, drop }) =>
         dropRow(link("loot", table.id), "", esc(lootName(table)), `${table.name} · ${folderOf(table.path)}`, drop, drop.blueprint ? " blueprint" : "")).join("")}</div>`)],
       usedIn.length && ["used", `Used to craft ${usedIn.length}`, panel(`Items made with ${item.DisplayName || short}`, chipGrid(usedIn))],
@@ -698,7 +721,8 @@ async function renderRecord() {
   // Data that is already here shows at once, without a flash of "Loading…".
   const waiting = setTimeout(() => { if (state.tab === tab && state.key === key) show(`${crumbs(tab, key)}<p class="loading" role="status">Loading…</p>`, true); }, 120);
   const hasStats = tab === "items" || tab === "blueprints", hasLoot = hasStats || tab === "entities" || tab === "prefabs";
-  const [records, , stats, loot] = await Promise.all([load(tab), core, hasStats ? atlas("stats", {}) : {}, hasLoot ? load("loot").catch(() => []) : []]).finally(() => clearTimeout(waiting));
+  const [records, , stats, loot, recyclers] = await Promise.all([load(tab), core, hasStats ? atlas("stats", {}) : {}, hasLoot ? load("loot").catch(() => []) : [], hasStats ? atlas("recyclers", {}) : {}]).finally(() => clearTimeout(waiting));
+  lookup.recyclers = recyclers;
   if (state.tab !== tab || state.key !== key) return;
   const record = records.find((r) => keyOf(tab, r) === key);
   if (!record && tab === "entities") {

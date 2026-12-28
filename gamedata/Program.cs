@@ -16,6 +16,7 @@ var paths = new Prefabs(game, code);
 var items = new Items(server, game, paths, code);
 var (prefabs, entities, loot, monuments) = paths.Scan(items);
 var (convars, commands) = code.Console();
+var recyclers = Recyclers.Read(game, code);
 
 Directory.CreateDirectory(output);
 Save("items", items.All, items.All.Count);
@@ -27,6 +28,7 @@ Save("commands", commands, commands.Count);
 Save("loot", loot, loot.Count);
 Save("stats", items.Stats, items.Stats.Count);
 Save("monuments", monuments, monuments.Count);
+Save("recyclers", recyclers, recyclers.Count);
 return 0;
 
 void Save(string name, object value, int count)

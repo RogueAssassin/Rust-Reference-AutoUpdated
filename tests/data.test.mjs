@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { diffDataset, imageUrl, isWipeDay, nextWipe, rawCost } from "../assets/shared.mjs";
+import { diffDataset, imageUrl, isWipeDay, nextWipe, rawCost, recycleOutput } from "../assets/shared.mjs";
 import { dropOldBranches, pendingBranches, tidyGameFolder } from "../scripts/gamefiles.mjs";
 
 const read = (path) => JSON.parse(readFileSync(new URL(`../data/${path}`, import.meta.url), "utf8"));
@@ -68,4 +68,11 @@ test("raw materials: parts are expanded and rounded to whole batches once", () =
   // A loop ends instead of running forever.
   const loop = [bp("a", 1, ["b", 1]), bp("b", 1, ["a", 2])];
   assert.deepEqual(rawCost(loop[0], new Map(loop.map((b) => [b.Item.ShortName, b]))), [["a", 2]]);
+});
+
+test("recycling: scrap is scaled from 50%, other ingredients are shared over the yield", () => {
+  const bp = { CraftAmount: 2, ScrapFromRecycle: 10, Ingredients: [["frag", 30], ["scrap", 5]].map(([part, n]) => ({ Item: { ShortName: part }, Amount: n })) };
+  assert.deepEqual(recycleOutput(bp, 0.5), [["scrap", 10], ["frag", 7.5]]);
+  assert.deepEqual(recycleOutput(bp, 0.75), [["scrap", 15], ["frag", 11.25]]);
+  for (const type of ["Green", "Yellow", "Red"]) assert.ok(read("atlas/recyclers.json")[type].Efficiency > 0, type);
 });

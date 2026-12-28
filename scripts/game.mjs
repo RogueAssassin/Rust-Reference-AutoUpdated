@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Turns what gamedata/ read from the Rust server files into the site's data:
 //   data/current/*.json   the live game: items, blueprints, entities, prefabs, convars, commands
-//   data/atlas/*.json     loot tables, item stats, monuments, release history, test branches
+//   data/atlas/*.json     loot tables, item stats, recyclers, monuments, release history, test branches
 //   data/changelog.json, data/metadata.json, data/images.json
 //
 // Usage: node scripts/game.mjs SNAPSHOTS
@@ -28,7 +28,7 @@ if (!snapshots) throw new Error("Usage: node scripts/game.mjs SNAPSHOTS");
 
 function snapshot(branch) {
   const file = (name) => JSON.parse(readFileSync(join(snapshots, branch, `${name}.json`), "utf8"));
-  return { id: branch, ...file("build"), loot: file("loot"), stats: file("stats"), monuments: file("monuments"), ...Object.fromEntries(DATASETS.map((name) => [name, file(name)])) };
+  return { id: branch, ...file("build"), loot: file("loot"), stats: file("stats"), monuments: file("monuments"), recyclers: existsSync(join(snapshots, branch, "recyclers.json")) ? file("recyclers") : {}, ...Object.fromEntries(DATASETS.map((name) => [name, file(name)])) };
 }
 
 // ---------- monuments ----------
@@ -213,6 +213,8 @@ compact("loot", Object.fromEntries(Object.entries(live.loot).map(([id, { name, p
   name, path, scrap: container.scrap, refresh: container.refresh, drops: lootChances(container).map(({ id: item, ...drop }) => ({ item, ...drop })),
 }])));
 compact("stats", live.stats);
+// Kept as it was when a build's settings could not be read.
+if (Object.keys(live.recyclers).length) compact("recyclers", live.recyclers);
 compact("monuments", { build: live.build, updated: live.updated, groups: monumentList(live.monuments, live.loot) });
 
 const timeline = readJson(join(ATLAS, "timeline.json"), { start: live.updated.slice(0, 10), wipe: live.updated.slice(0, 10), updated: { items: [], convars: [], commands: [] }, releases: [] });
