@@ -56,7 +56,7 @@ The first run publishes the data that came with the code and fetches all item pi
 | `/var/www/DOMAIN/steam` | The Steam sign-in, only when `steam-login` was used |
 | `/var/www/DOMAIN/game` | The Rust server files it reads, and what was read from each branch |
 | `/opt/rust-reference` | The code, Node.js and the game file tools with .NET |
-| `/etc/rust-reference.env` | Settings: `SITE_URL`, and optionally `PICTURES_PER_RUN` to limit downloads |
+| `/etc/rust-reference.env` | Settings: `SITE_URL`, and optionally `PICTURES_PER_RUN` to limit downloads and `ALERT_WEBHOOK` for failure messages. Only root can read it |
 | `/etc/nginx/sites-available/rust-reference` | The nginx site (`conf.d/rust-reference.conf` where nginx has no `sites-enabled`) |
 
 ## Everyday commands
@@ -66,6 +66,15 @@ sudo systemctl start rust-reference          # check for updates now
 journalctl -u rust-reference -n 50           # see what the last runs did
 systemctl list-timers rust-reference.timer   # when the next check is
 ```
+
+**Hear about failed updates.** In Discord, open a channel's settings, then Integrations, Webhooks, New Webhook, and copy its address. Add it to the settings file as one line, `ALERT_WEBHOOK=ADDRESS`:
+
+```bash
+sudo nano /etc/rust-reference.env
+sudo systemctl start rust-reference-alert       # sends the failure message once, as a test
+```
+
+A failed run then posts one message, and at most one every six hours while it keeps failing. To send the test again sooner, remove `/var/lib/rust-reference-alert/last-alert`. Anyone with the address can post to that channel, so keep it private.
 
 **Upgrade the code** to the newest version on `main`, keeping data, settings and the nginx site. The server never does this by itself.
 
@@ -107,7 +116,8 @@ sudo ln -sfn releases/NUMBER /var/www/DOMAIN/public
 
 ```bash
 sudo systemctl disable --now rust-reference.timer
-sudo rm /etc/systemd/system/rust-reference.{service,timer} /etc/rust-reference.env
+sudo rm /etc/systemd/system/rust-reference{.service,.timer,-alert.service} /etc/rust-reference.env
+sudo rm -rf /var/lib/rust-reference-alert
 sudo rm -f /etc/nginx/sites-enabled/rust-reference /etc/nginx/sites-available/rust-reference /etc/nginx/conf.d/rust-reference.conf
 sudo rm -f /etc/sudoers.d/rust-reference
 sudo rm -r /opt/rust-reference /var/www/DOMAIN

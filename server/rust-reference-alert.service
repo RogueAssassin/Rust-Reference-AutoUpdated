@@ -1,0 +1,26 @@
+[Unit]
+Description=Report a failed update of the Rust reference website
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=rust-reference
+Group=rust-reference
+EnvironmentFile=-/etc/rust-reference.env
+ExecStart=/opt/rust-reference/bin/node /opt/rust-reference/app/server/alert.mjs
+# Remembers when the last message went out.
+StateDirectory=rust-reference-alert
+TimeoutStartSec=2min
+Environment=NODE_OPTIONS=--network-family-autoselection-attempt-timeout=3000
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+CapabilityBoundingSet=
