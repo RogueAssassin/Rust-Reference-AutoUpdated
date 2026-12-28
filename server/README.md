@@ -1,6 +1,6 @@
 # Running the site on your own server
 
-For a Linux server with systemd (tested on Ubuntu 24.04), x64 or ARM64. It needs about 350 MB for the updater with its own copies of Node.js and .NET, 2 GB for the parts of the Rust server files it reads (3 GB more while Steam offers builds on Rust's Ferrite engine), plus the site data and pictures. Reading a new build briefly takes about 3 GB of memory.
+For a Linux server with systemd (tested on Ubuntu 24.04), x64 or ARM64. It needs about 350 MB for the updater with its own copies of Node.js and .NET, 2 GB for the parts of the Rust server files it reads (3 GB more while Steam offers builds on Rust's Ferrite engine), plus the site data and pictures. Reading a new build briefly takes about 1.5 GB of memory. Updates run at the lowest priority on at most two processors, and are held back above 3 GB of memory, file cache included, so other services on the machine come first.
 
 ## Install
 

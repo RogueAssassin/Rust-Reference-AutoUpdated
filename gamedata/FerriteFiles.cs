@@ -27,6 +27,11 @@ sealed class FerriteFiles : GameFiles
     readonly Dictionary<UInt128, string> scripts = [];
     readonly Dictionary<string, string> namespaced = [];
     readonly Dictionary<int, Cooked?> loaded = [];
+    // Tens of thousands of assets are opened, and all of them at once take gigabytes. Only the latest keep
+    // their bytes; an older one is read from disk again when something asks.
+    const long CacheLimit = 192 << 20;
+    readonly Queue<Cooked> held = new();
+    long heldBytes;
     readonly Dictionary<uint, FileStream> blocks = [];
     readonly Root items = new("items"), content = new("content"), scenes = new("prefabs");
 
@@ -130,32 +135,60 @@ sealed class FerriteFiles : GameFiles
     Cooked? Load(int entry)
     {
         if (loaded.TryGetValue(entry, out var known)) return known;
-        var data = Blob(entries[entry]);
-        return loaded[entry] = data is not null && data.Length > 184 && UInt(data, 0) == CookedMagic ? new Cooked(this, entry, data) : null;
+        var file = new Cooked(this, entry);
+        return loaded[entry] = file.Open() ? file : null;
+    }
+
+    void Hold(Cooked file, long bytes)
+    {
+        held.Enqueue(file);
+        heldBytes += bytes;
+        while (heldBytes > CacheLimit && held.Count > 1) heldBytes -= held.Dequeue().Release();
     }
 
     /// <summary>One asset: its objects, and the values of their fields.</summary>
     sealed class Cooked : GameFile
     {
         readonly FerriteFiles game;
-        readonly byte[] b;
-        readonly long objects, links, values, keys, offsets, text, refs, guids;
+        readonly int entry;
+        byte[]? data;
+        long objects, links, values, keys, offsets, text, refs, guids;
         Dictionary<long, int>? byFileId;
 
         public static (Cooked, int) Identify(Node node) => node is Map { Self: >= 0 } map ? (map.File, map.Self) : throw new InvalidOperationException("Not an object.");
 
-        public int Count { get; }
+        public int Count { get; private set; }
         public override string Name { get; }
         public string Path { get; }
 
-        public Cooked(FerriteFiles game, int entry, byte[] data)
+        public Cooked(FerriteFiles game, int entry)
         {
-            (this.game, b) = (game, data);
-            (objects, links, values, keys) = (Long(b, 24), Long(b, 40), Long(b, 56), Long(b, 72));
-            (offsets, text, refs, guids) = (Long(b, 88), Long(b, 104), Long(b, 120), Long(b, 136));
-            Count = (int)Long(b, 32);
+            (this.game, this.entry) = (game, entry);
             Name = entry.ToString(CultureInfo.InvariantCulture);
             Path = game.entries[entry].Path;
+        }
+
+        byte[] b => data ?? Fetch() ?? throw new InvalidDataException($"{Path} could no longer be read.");
+
+        public bool Open() => Fetch() is not null;
+
+        byte[]? Fetch()
+        {
+            if (game.Blob(game.entries[entry]) is not { Length: > 184 } read || UInt(read, 0) != CookedMagic) return null;
+            (objects, links, values, keys) = (Long(read, 24), Long(read, 40), Long(read, 56), Long(read, 72));
+            (offsets, text, refs, guids) = (Long(read, 88), Long(read, 104), Long(read, 120), Long(read, 136));
+            Count = (int)Long(read, 32);
+            data = read;
+            game.Hold(this, read.Length);
+            return read;
+        }
+
+        /// <summary>Lets the bytes go and says how many they were.</summary>
+        public long Release()
+        {
+            var length = data?.Length ?? 0;
+            (data, byFileId) = (null, null);
+            return length;
         }
 
         long At(int index) => objects + index * 64L;

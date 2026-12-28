@@ -20,9 +20,15 @@ Environment=PICTURES_INBOX=/opt/rust-reference/pictures
 Environment=NODE_OPTIONS=--network-family-autoselection-attempt-timeout=3000
 ReadWritePaths=__DIR__
 UMask=0022
-Nice=10
-# Reading one build takes about 3.3 GB for half a minute. With the file cache, a run that reads
-# every test branch has reached 6 GB, and the game keeps growing.
+# The machine does other things too: an update takes what they leave over, and never more than two processors.
+Nice=19
+CPUWeight=20
+CPUQuota=200%
+IOWeight=20
+IOSchedulingClass=idle
+# Reading one build takes about 1.5 GB for half a minute. Above MemoryHigh the kernel drops the
+# cached copies of the game files and slows the update down; only above MemoryMax is it stopped.
+MemoryHigh=3G
 MemoryMax=8G
 NoNewPrivileges=yes
 ProtectSystem=strict
