@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { diffDataset, imageUrl, isWipeDay, nextWipe, wipeTime, rawCost, recycleOutput, raidHits, RAID_TOOLS, compatibleAmmo, weaponStats, upkeepShare, upkeepBrackets, upkeepGroup, smelt, canCook, shopList, wipeDates, craftBind, crossbreed, geneScore, planBreeding, unlockPath, slug, cameraGroups, powerPlan, boostText, mergeRecipes } from "../assets/shared.mjs";
+import { diffDataset, imageUrl, isWipeDay, nextWipe, wipeTime, rawCost, recycleOutput, raidHits, RAID_TOOLS, compatibleAmmo, weaponStats, upkeepShare, upkeepBrackets, upkeepGroup, smelt, canCook, shopList, wipeDates, craftBind, crossbreed, geneScore, planBreeding, unlockPath, slug, cameraGroups, powerPlan, boostText, mergeRecipes, isAnimal, livestockOdds, livestockPairs } from "../assets/shared.mjs";
 import { readGenes } from "../assets/genescan.mjs";
 import { parseSkins, fetchSkins } from "../scripts/skins.mjs";
 import { itemPages } from "../scripts/pages.mjs";
@@ -229,7 +229,19 @@ test("Steam's skin list keeps only usable entries and never shows the key", asyn
   const good = { itemdefid: "10", itemshortname: "rifle.ak", name: "Red", icon_url: "https://files.facepunch.com/a.png" };
   assert.deepEqual(parseSkins([good, { ...good, icon_url: "http://files.facepunch.com/a.png" }, { ...good, icon_url: "https://example.com/a.png" }, { ...good, itemshortname: "../x" }, {}]),
     [{ id: 10, item: "rifle.ak", name: "Red", icon: "https://files.facepunch.com/a.png" }]);
+  assert.equal(parseSkins([{ ...good, itemshortname: "lr300.item" }])[0].item, "rifle.lr300");
   const answer = (body) => ({ ok: true, text: async () => JSON.stringify(body) + "\0" });
   assert.equal((await fetchSkins("secret", async (url) => answer(url.includes("Meta") ? { response: { digest: "d" } } : [good]))).length, 1);
   await assert.rejects(fetchSkins("secret", async () => ({ ok: false, status: 403 })), (error) => !error.message.includes("secret") && /403/.test(error.message));
+});
+
+test("livestock young get one copy from each parent and show the better", () => {
+  const wild = [0.3, 0.5, 0.2], animal = (sex, gene, name = "") => ({ name, sex, genes: gene.repeat(4) });
+  const carriers = livestockOdds(animal("f", "20"), animal("m", "20"), wild);
+  assert.deepEqual(carriers.genes[0], { shows: [0.25, 0, 0.75], pure: 0.25 });
+  assert.equal(carriers.allGood, 0.75 ** 4);
+  // An unknown hidden copy under Ok is Bad or Ok, in the wild proportions.
+  assert.ok(Math.abs(livestockOdds(animal("f", "1?"), animal("m", "00"), wild).genes[0].shows[0] - 0.1875) < 1e-9);
+  assert.equal(livestockPairs([animal("f", "00"), animal("m", "00", "poor"), animal("m", "22", "good")], wild)[0].father.name, "good");
+  assert.ok(isAnimal(animal("f", "2?")) && !isAnimal(animal("f", "02")));
 });
