@@ -161,7 +161,7 @@ export async function renderVersions() {
 }
 
 export async function renderSyncLog() {
-  const log = await fetchJson("data/changelog.json", []);
+  const [log, history] = await Promise.all([fetchJson("data/changelog.json", []), fetchJson("data/history.json", []).catch(() => [])]);
   if (state.tab !== "synclog") return;
   const list = (label, tone, entry, keys, total) => {
     if (!total) return "";
@@ -179,6 +179,7 @@ export async function renderSyncLog() {
   $("#app").innerHTML = `<div class="page">
     <div class="page-head"><h1>Sync log</h1><p>What each game update added, removed or modified in the data, newest first. Changed records list the fields that moved. Until 18 December 2026 the data came from another source with fewer prefabs and console entries, so counts are higher after that date. What that update added is not listed here, but it is under <a href="#changes">Released</a>.</p></div>
     ${updateTabs()}
+    ${history.length ? `<section class="panel"><h2>Changed figures</h2><p class="note">Vehicles, camera codes, recipes, electricity, loot and skins.</p>${history.slice(0, 30).map((h) => `<details><summary>${esc(when(h.date))}: ${num(h.total)} in ${esc(h.name)}</summary><ul class="boosts">${h.changes.map(([what, from, to]) => `<li><b>${esc(what)}</b>: ${from === null ? `new, ${esc(to)}` : to === null ? `removed (was ${esc(from)})` : `${esc(from)} → ${esc(to)}`}</li>`).join("")}</ul></details>`).join("")}</section>` : ""}
     ${syncGroups(log).map(([at, entries], index) => `
       <details class="change" ${index === 0 ? "open" : ""}>
         <summary><h2>${esc(when(at))}</h2><small>${esc(ago(at))}</small>${deltas(sumTotals(entries))}</summary>

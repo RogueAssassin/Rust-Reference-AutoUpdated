@@ -109,6 +109,12 @@ sealed class Prefabs
                     case "VehicleVendor" or "LivestockVendor": Count("NPC"); Count("Shop"); break;
                     case "RentableShop": Count("Shop"); break;
                     case "LootContainer": Count("Loot"); break;
+                    case "ItemBasedFlowRestrictor": Count("Fuse box"); break;
+                    case "ElectricSwitch" or "PressButton" or "TimerSwitch": Count("Switch"); break;
+                    case "PuzzleReset":
+                        var seconds = (int)Math.Round(game.Read(c)["timeBetweenResets"].AsFloat);
+                        found["Puzzle reset"] = Math.Max(found.GetValueOrDefault("Puzzle reset"), seconds);
+                        break;
                     case "SpawnGroup" or "IndividualSpawner" or "GameModeSpawnGroup" or "SpaceCheckingSpawnGroup":
                         var spawner = game.Read(c);
                         var spawned = spawner["prefabs"].IsDummy ? [PathOf(spawner["entityPrefab"])]

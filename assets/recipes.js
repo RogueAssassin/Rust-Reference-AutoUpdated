@@ -15,7 +15,10 @@ export async function renderRecipes() {
   const [all, stats] = await Promise.all([atlas("recipes", []), atlas("stats", {}), core]);
   if (state.tab !== "recipes") return;
   const head = '<div class="page-head"><h1>Tea and food</h1><p>What goes into the mixing table and cooking workbench, and what the result does for you.</p></div>';
-  const recipes = mergeRecipes(all).filter((r) => lookup.items.has(r.Item) && !lookup.items.get(r.Item).Hidden);
+  let recipes = mergeRecipes(all).filter((r) => lookup.items.has(r.Item) && !lookup.items.get(r.Item).Hidden);
+  // An address for one item, such as a search result, shows just that recipe.
+  const one = state.key && recipes.some((r) => r.Item === state.key);
+  if (one) recipes = recipes.filter((r) => r.Item === state.key);
   if (!recipes.length) { show(`<div class="page">${head}${panel("Not read yet", '<p class="note">Recipes fill in after the next data update.</p>')}</div>`); return; }
 
   const card = (r) => {
@@ -27,7 +30,7 @@ export async function renderRecipes() {
       ${does.length ? `<ul class="boosts">${does.map((d) => `<li>${esc(d)}</li>`).join("")}</ul>` : ""}
       <p class="note">${esc(r.Stations.map(nameOf).join(" or "))}, ${duration(r.Seconds)}${r.Blueprint ? ", needs its blueprint" : ""}</p></section>`;
   };
-  show(`<div class="page">${head}
+  show(`<div class="page">${head}${one ? '<p><a href="#recipes">← All recipes</a></p>' : ""}
     <div class="fields"><label class="field"><span>Show</span><select id="recipe-kind">${KINDS.map(([id, label]) => `<option value="${id}">${label}</option>`).join("")}</select></label>
       <label class="field"><span>Find by name, ingredient or effect</span><input id="recipe-find" type="search" autocomplete="off"></label></div>
     <p class="note" id="recipe-count" role="status"></p><div class="recipes">${[...recipes].sort((a, b) => nameOf(a.Item).localeCompare(nameOf(b.Item))).map(card).join("")}</div></div>`);

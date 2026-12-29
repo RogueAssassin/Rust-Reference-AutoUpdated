@@ -9,6 +9,7 @@ import { renderCalculators } from "./calculators.js";
 import { renderBinds } from "./binds.js";
 import { renderGenetics } from "./genetics.js";
 import { renderLivestock } from "./livestock.js";
+import { renderPuzzles } from "./puzzles.js";
 import { renderTechTree } from "./techtree.js";
 import { renderVehicles } from "./vehicles.js";
 import { renderCctv } from "./cctv.js";
@@ -88,7 +89,7 @@ async function route() {
     else if (PAGES[tab]) {
       document.title = `${PAGES[tab]} · ${SITE}`;
       show(`<div class="page"><div class="page-head"><h1>${PAGES[tab]}</h1><p>Loading…</p></div></div>`, true);
-      await { raids: renderRaids, weapons: renderWeapons, shops: renderShops, calculators: renderCalculators, binds: renderBinds, genetics: renderGenetics, livestock: renderLivestock, techtree: renderTechTree, vehicles: renderVehicles, cctv: renderCctv, electricity: renderElectricity, recipes: renderRecipes, skins: renderSkins, changes: renderReleases, upcoming: renderUpcoming, versions: renderVersions, synclog: renderSyncLog, api: renderApi }[tab]();
+      await { raids: renderRaids, weapons: renderWeapons, shops: renderShops, calculators: renderCalculators, binds: renderBinds, genetics: renderGenetics, livestock: renderLivestock, puzzles: renderPuzzles, techtree: renderTechTree, vehicles: renderVehicles, cctv: renderCctv, electricity: renderElectricity, recipes: renderRecipes, skins: renderSkins, changes: renderReleases, upcoming: renderUpcoming, versions: renderVersions, synclog: renderSyncLog, api: renderApi }[tab]();
       if (state.tab === tab) $("#app").removeAttribute("aria-busy");
     } else await (key == null ? renderList() : renderRecord());
     if (state.tab === tab && state.key === key && !(VIEWS[tab] && key == null)) restorePage();

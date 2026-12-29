@@ -172,8 +172,13 @@ sealed class Items
         {
             ["type"] = e["type"].AsInt, ["amount"] = Json.Number(e["amount"]), ["time"] = Json.Number(e["time"]),
         }).ToArray();
-        if (food?["modifiers.Array"] is { IsDummy: false } boosts && boosts.Children.Count > 0) stats["modifiers"] = boosts.Children
-            .Select(m => new { type = code.EnumName(m, "ModifierDefintion", "type"), value = Json.Number(m["value"]), duration = Json.Number(m["duration"]) }).ToArray();
+        // Boosts are an extra: a build that lays them out differently goes without instead of failing the read.
+        try
+        {
+            if (food?["modifiers.Array"] is { IsDummy: false } boosts && boosts.Children.Count > 0) stats["modifiers"] = boosts.Children
+                .Select(m => new { type = code.EnumName(m, "ModifierDefintion", "type"), value = Json.Number(m["value"]), duration = Json.Number(m["duration"]) }).ToArray();
+        }
+        catch (Exception error) { Console.Error.WriteLine($"Boosts of an item could not be read: {error.Message}"); }
         if (Mod("ItemModBackpack") is not null
             && components.FirstOrDefault(c => c.Class.StartsWith("ItemModContainer")) is { Class: not null } bag
             && game.Read(bag.Asset)["capacity"].AsInt is > 0 and var slots) stats["slots"] = slots;

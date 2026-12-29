@@ -9,6 +9,7 @@
 //             releases/N  finished copies of the site
 //             public      link to the live release (the web server's root)
 import { execFileSync } from "node:child_process";
+import { gzipSync } from "node:zlib";
 import { createHash } from "node:crypto";
 import { closeSync, copyFileSync, cpSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
@@ -17,7 +18,8 @@ import { imageUrl } from "../assets/shared.mjs";
 import { news } from "./news.mjs";
 import { dropOldBranches, pendingBranches, readBranch, tidyGameFolder } from "../scripts/gamefiles.mjs";
 import { downloadPictures, gamePictures, pendingPictures, steamAccount } from "../scripts/gamepictures.mjs";
-import { fetchSkins } from "../scripts/skins.mjs";
+import { fetchSkins, splitSkins } from "../scripts/skins.mjs";
+import { addHistory, changes } from "../scripts/history.mjs";
 import { fetchVersions } from "../scripts/versions.mjs";
 import { fileNames, MAX_BYTES, SAFE_NAME, syncPictures } from "./pictures.mjs";
 
@@ -31,6 +33,9 @@ const TOOLS = process.env.GAME_TOOLS && resolve(process.env.GAME_TOOLS); // made
 const INBOX = process.env.PICTURES_INBOX && resolve(process.env.PICTURES_INBOX); // filled by scripts/client-pictures.mjs --send
 const HOUR = 3_600_000;
 const KEEP_RELEASES = 3;
+const KEEP_BACKUPS = 30;
+// What only this server has: it is kept when newer code replaces the server's data.
+const HISTORY_FILES = ["changelog.json", "history.json", "atlas/timeline.json", "atlas/skins.json"];
 
 const DATA = join(STATE, "data"), WORK = join(STATE, "work"), RELEASES = join(STATE, "releases"), PICTURES = join(STATE, "pictures"), GAME = join(STATE, "game"), STEAM = join(STATE, "steam");
 /** A damaged file counts as missing, so it can never stop all later updates. */
@@ -73,6 +78,20 @@ function goLive(release) {
   renameSync(next, link);
 }
 
+/** One compressed copy of the data for each day something was published, the newest ${KEEP_BACKUPS} of them. */
+function backup() {
+  const folder = join(STATE, "backups"), today = join(folder, new Date().toISOString().slice(0, 10));
+  const copy = (from, to) => {
+    mkdirSync(to, { recursive: true });
+    for (const entry of readdirSync(from, { withFileTypes: true })) {
+      if (entry.isDirectory()) copy(join(from, entry.name), join(to, entry.name));
+      else writeFileSync(join(to, `${entry.name}.gz`), gzipSync(readFileSync(join(from, entry.name))));
+    }
+  };
+  copy(DATA, today);
+  for (const old of readdirSync(folder).sort().slice(0, -KEEP_BACKUPS)) remove(join(folder, old));
+}
+
 /** Delete pictures that none of the kept releases uses. */
 function tidyPictures() {
   const used = new Set();
@@ -99,7 +118,13 @@ for (const folder of [STATE, DATA, PICTURES]) {
 tidyGameFolder(GAME);
 // The data that came with the code replaces the server's own only when its format is newer.
 const schema = (folder) => readJson(join(folder, "metadata.json"), {}).schema ?? 0;
-if (existsSync(DATA) && schema(DATA) < schema(join(APP, "data"))) remove(DATA);
+if (existsSync(DATA) && schema(DATA) < schema(join(APP, "data"))) {
+  const kept = HISTORY_FILES.filter((path) => existsSync(join(DATA, path))).map((path) => [path, readFileSync(join(DATA, path))]);
+  cpSync(join(APP, "data"), seed, { recursive: true });
+  for (const [path, content] of kept) writeFileSync(join(seed, path), content);
+  remove(DATA);
+  renameSync(seed, DATA);
+}
 if (!existsSync(DATA)) {
   cpSync(join(APP, "data"), seed, { recursive: true }); // a half-made copy never gets the real name
   renameSync(seed, DATA);
@@ -230,7 +255,10 @@ let skinsAt = state.skinsAt;
 const skinsPath = join(WORK, "data/atlas/skins.json");
 if (!quick && skinsDue) {
   try {
-    writeJson(skinsPath, await fetchSkins(process.env.STEAM_API_KEY));
+    const before = readJson(skinsPath, []), skins = await fetchSkins(process.env.STEAM_API_KEY);
+    const historyPath = join(WORK, "data/history.json");
+    writeJson(historyPath, addHistory(readJson(historyPath, []), new Date().toISOString(), "skins", changes("skins", before, skins)));
+    writeJson(skinsPath, skins);
     skinsAt = new Date().toISOString();
   } catch (error) {
     console.warn(`Skins: ${error.message}`); // the last good list stays
@@ -276,6 +304,12 @@ published.local = Object.fromEntries([...wanted.keys()]
   .filter((name) => index[name]?.hash && fileNames(name, index[name].hash).every((file) => existsSync(join(PICTURES, file)))).map((name) => [name, index[name].hash]));
 published.missing = published.missing.filter((name) => !published.local[name]);
 writeFileSync(join(WORK, "data/images.json"), JSON.stringify(published));
+// Pages load only their own item's skins. The full list stays in the server's copy.
+const split = splitSkins(skins, published.local);
+mkdirSync(join(WORK, "data/atlas/skins"), { recursive: true });
+writeJson(join(WORK, "data/atlas/skins/index.json"), split.index);
+for (const [item, list] of Object.entries(split.files)) writeFileSync(join(WORK, "data/atlas/skins", `${item}.json`), JSON.stringify(list));
+remove(join(WORK, "data/atlas/skins.json"));
 // Counted from the folders too, so a lost state file never reuses the number of the live release.
 const build = Math.max(state.build, ...readdirSync(RELEASES).map(Number).filter(Number.isInteger)) + 1;
 run("build.mjs", 5, { GITHUB_RUN_NUMBER: String(build), GITHUB_SHA: "" });
@@ -293,6 +327,7 @@ goLive(String(build));
 renameSync(DATA, replaced);
 renameSync(saved, DATA);
 remove(replaced);
+try { backup(); } catch (error) { console.warn(`Backup: ${error.message}`); } // the site is already live
 writeJson(statePath, { build, code, synced, skinsAt, received, waiting: pictures.waiting, published: new Date().toISOString() });
 
 const old = readdirSync(RELEASES).map(Number).filter(Number.isInteger).sort((a, b) => b - a).slice(KEEP_RELEASES);
