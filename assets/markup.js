@@ -80,8 +80,8 @@ export function craftingPanel(bp) {
 }
 
 // The recyclers players meet, worst first. [label, type in recyclers.json, powered]
-const RECYCLERS = [["Safe zone", "Yellow"], ["Green", "Green"], ["Green, powered", "Green", true], ["Red", "Red"]];
-const FOOD = 7; // the game refuses to recycle food
+export const RECYCLERS = [["Safe zone", "Yellow"], ["Green", "Green"], ["Green, powered", "Green", true], ["Red", "Red"]];
+export const FOOD = 7; // the game refuses to recycle food
 
 export function recyclingPanel(bp) {
   const columns = RECYCLERS.flatMap(([label, type, powered]) => {

@@ -1,7 +1,7 @@
-import { categoryName, rawCost, upkeepShare, upkeepBrackets, upkeepGroup, smelt, canCook } from "./shared.mjs";
+import { categoryName, rawCost, recycleOutput, upkeepShare, upkeepBrackets, upkeepGroup, smelt, canCook } from "./shared.mjs";
 import { $, atlas, core, esc, load, lookup, num } from "./data.js";
 import { state } from "./state.js";
-import { duration, itemChip, panel, percent } from "./markup.js";
+import { FOOD, RECYCLERS, duration, itemChip, panel, percent } from "./markup.js";
 import { GRADES } from "./raiding.js";
 import { nameOf } from "./weapons.js";
 import { show } from "./app.js";
@@ -17,9 +17,9 @@ const BLOCKS = [["foundation", "Square foundations", 4], ["foundation.triangle",
 const DOORS = [["door.hinged.wood", "Wooden doors"], ["door.hinged.metal", "Sheet metal doors"], ["door.hinged.toptier", "Armoured doors"], ["door.double.hinged.metal", "Sheet metal double doors"], ["wall.frame.garagedoor", "Garage doors"], ["floor.ladder.hatch", "Ladder hatches"]];
 
 export async function renderCalculators() {
-  const [, industry, convars] = await Promise.all([core, atlas("industry", {}), load("convars")]);
+  const [, industry, convars, recyclerData] = await Promise.all([core, atlas("industry", {}), load("convars"), atlas("recyclers", {})]);
   if (state.tab !== "calculators") return;
-  const head = '<div class="page-head"><h1>Calculators</h1><p>Work out what something costs to craft, keep up or smelt.</p></div>';
+  const head = '<div class="page-head"><h1>Calculators</h1><p>Work out what something costs to craft, keep up or smelt, and what it recycles into.</p></div>';
   const craftable = [...lookup.blueprints].filter(([name, bp]) => bp.UserCraftable && lookup.items.has(name) && bp.Ingredients.length)
     .map(([name]) => [name, nameOf(name)]).sort((a, b) => a[1].localeCompare(b[1]));
   const ovens = Object.keys(industry.ovens ?? {}).filter((name) => lookup.items.has(name) && !lookup.items.get(name).Hidden && !lookup.items.get(name).RedirectOf && inputsOf(industry, name).length)
@@ -27,10 +27,18 @@ export async function renderCalculators() {
   const grades = Object.keys(industry.grades ?? {}).sort((a, b) => Object.keys(GRADES).indexOf(a) - Object.keys(GRADES).indexOf(b)).map((g) => [g, GRADES[g][0]]);
   const walls = Object.entries(industry.walls ?? {}).filter(([name]) => lookup.items.has(name) && !lookup.items.get(name).Hidden && !lookup.items.get(name).RedirectOf && lookup.blueprints.has(name))
     .sort((a, b) => nameOf(a[0]).localeCompare(nameOf(b[0])));
+  const recyclers = RECYCLERS.flatMap(([label, type, powered]) => {
+    const config = recyclerData[type];
+    const efficiency = powered ? config?.EfficiencyPowergridStage > 0 && config.PowergridEfficiency : config?.Efficiency;
+    return efficiency ? [{ label, efficiency }] : [];
+  });
+  const recyclable = [...lookup.blueprints].filter(([name, bp]) => lookup.items.has(name) && !lookup.items.get(name).Hidden && lookup.items.get(name).Category !== FOOD && recycleOutput(bp, 0.5).length)
+    .map(([name]) => [name, nameOf(name)]).sort((a, b) => a[1].localeCompare(b[1]));
   show(`<div class="page">${head}
     ${panel("Crafting", `<div class="fields">${field("Item", `<select id="craft-item">${options(craftable, "explosive.timed")}</select>`)}${field("How many", numberInput("craft-count", 1))}</div><div id="craft-out" aria-live="polite"></div>`)}
     ${grades.length ? panel("Upkeep", `<p class="note">What a base costs per day. Set how many of each you have; mixed grades can be added up one grade at a time.</p><div class="fields">${field("Grade", `<select id="upkeep-grade">${options(grades, "stone")}</select>`)}${BLOCKS.map(([id, label, start]) => field(label, numberInput(`block-${id}`, start))).join("")}${DOORS.map(([id, label]) => field(label, numberInput(`door-${id}`, id === "door.hinged.metal" ? 1 : 0))).join("")}${walls.map(([id]) => field(nameOf(id), numberInput(`wall-${id}`, 0))).join("")}${field("Players authorised", numberInput("upkeep-players", 1))}</div><div id="upkeep-out" aria-live="polite"></div>`) : ""}
-    ${ovens.length ? panel("Smelting and cooking", `<div class="fields">${field("Oven", `<select id="smelt-oven">${options(ovens, "furnace")}</select>`)}${field("Put in", '<select id="smelt-item"></select>')}${field("How many", numberInput("smelt-count", 1000))}</div><div id="smelt-out" aria-live="polite"></div>`) : ""}</div>`);
+    ${ovens.length ? panel("Smelting and cooking", `<div class="fields">${field("Oven", `<select id="smelt-oven">${options(ovens, "furnace")}</select>`)}${field("Put in", '<select id="smelt-item"></select>')}${field("How many", numberInput("smelt-count", 1000))}</div><div id="smelt-out" aria-live="polite"></div>`) : ""}
+    ${recyclers.length ? panel("Recycling", `<div class="fields">${field("Item", `<select id="recycle-item">${options(recyclable, "techparts")}</select>`)}${field("How many", numberInput("recycle-count", 10))}${field("Recycler", `<select id="recycle-at">${options(recyclers.map((r, i) => [String(i), `${r.label} (${percent(r.efficiency)})`]), "0")}</select>`)}</div><div id="recycle-out" aria-live="polite"></div>`) : ""}</div>`);
 
   const craft = () => {
     const bp = lookup.blueprints.get($("#craft-item").value), wanted = read("craft-count");
@@ -76,11 +84,19 @@ export async function renderCalculators() {
       ${burn ? `<h3>Fuel</h3>${chips([[oven.Fuel, result.fuel]])}` : ""}<h3>You get</h3>${chips(got)}` : "";
   };
 
+  const recycling = () => {
+    const bp = lookup.blueprints.get($("#recycle-item").value), n = read("recycle-count");
+    const got = recycleOutput(bp, recyclers[$("#recycle-at").value].efficiency);
+    // Fractions are chances of one more, so the total is what to expect on average.
+    $("#recycle-out").innerHTML = n ? `<p class="note">Average return for undamaged items.</p><div class="chips">${got.map(([name, each]) => itemChip(name, Math.round(each * n))).join("")}</div>` : "";
+  };
+
   const page = $("#app .page");
   const run = (event) => {
     const id = event?.target.id ?? "";
     if (!event || id.startsWith("craft-")) craft();
     if (grades.length && (!event || /^(upkeep|block|door|wall)-/.test(id))) upkeep();
+    if (recyclers.length && (!event || id.startsWith("recycle-"))) recycling();
     if (ovens.length && (!event || id.startsWith("smelt-"))) { if (!event || id === "smelt-oven") inputs(); smelting(); }
   };
   page.addEventListener("input", run);

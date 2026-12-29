@@ -1,4 +1,4 @@
-import { DATASETS, nextWipe, wipeTime } from "./shared.mjs";
+import { DATASETS, nextWipe, wipeDates, wipeTime } from "./shared.mjs";
 import { $, REPO, atlas, core, esc, fetchJson, link, lookup, num, timeline } from "./data.js";
 import { PAGES, UPDATE_PAGES, VIEWS } from "./datasets.js";
 import { state } from "./state.js";
@@ -88,6 +88,7 @@ export async function renderReleases() {
   show(`<div class="page">
     <div class="page-head"><h1>Updates</h1><p>What each game update added since ${esc(plainDay(timeline.start))}. Next forced wipe: <b>${esc(wipeMoment(next))}</b> your time, ${esc(countdown(next))}.</p></div>
     ${updateTabs()}
+    <section class="panel"><h2>Coming forced wipes</h2><ul class="outcomes">${wipeDates(new Date(), 6).map((date) => `<li><b>${esc(wipeMoment(date))}</b><span class="note">${esc(countdown(date))}</span></li>`).join("")}</ul></section>
     ${releaseChart()}
     ${timeline.releases.map((r, i) => `
       <details class="release" id="release-${r.date}" ${i < 2 ? "open" : ""}>
