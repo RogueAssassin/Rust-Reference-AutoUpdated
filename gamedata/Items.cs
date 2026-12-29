@@ -35,6 +35,9 @@ sealed class Items
 
     readonly Dictionary<string, (int Rarity, bool Starter, bool Researchable)> research = [];
 
+    /// <summary>Items every player knows from the start.</summary>
+    public bool IsStarter(string shortName) => research.TryGetValue(shortName, out var rule) && rule.Starter;
+
     public SortedDictionary<string, object> Cooking { get; } = new(StringComparer.Ordinal);
 
     public string? ShortNameOf(GameFile from, Node pointer) => Item(from, pointer)?["ShortName"] as string;

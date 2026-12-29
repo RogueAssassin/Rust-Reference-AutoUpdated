@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Turns what gamedata/ read from the Rust server files into the site's data:
 //   data/current/*.json   the live game: items, blueprints, entities, prefabs, convars, commands
-//   data/atlas/*.json     loot tables, item stats, recyclers, raid targets, weapons, ovens, shops, monuments, release history, test branches
+//   data/atlas/*.json     loot tables, item stats, recyclers, tech trees, raid targets, weapons, ovens, shops, monuments, release history, test branches
 //   data/changelog.json, data/metadata.json, data/images.json
 //
 // Usage: node scripts/game.mjs SNAPSHOTS
@@ -28,7 +28,7 @@ if (!snapshots) throw new Error("Usage: node scripts/game.mjs SNAPSHOTS");
 
 function snapshot(branch) {
   const file = (name) => JSON.parse(readFileSync(join(snapshots, branch, `${name}.json`), "utf8"));
-  return { id: branch, ...file("build"), loot: file("loot"), stats: file("stats"), monuments: file("monuments"), recyclers: existsSync(join(snapshots, branch, "recyclers.json")) ? file("recyclers") : {}, raid: existsSync(join(snapshots, branch, "raid.json")) ? file("raid") : null, ...Object.fromEntries(["arsenal", "industry", "shops"].map((name) => [name, existsSync(join(snapshots, branch, `${name}.json`)) ? file(name) : null])), ...Object.fromEntries(DATASETS.map((name) => [name, file(name)])) };
+  return { id: branch, ...file("build"), loot: file("loot"), stats: file("stats"), monuments: file("monuments"), techtree: existsSync(join(snapshots, branch, "techtree.json")) ? file("techtree") : null, recyclers: existsSync(join(snapshots, branch, "recyclers.json")) ? file("recyclers") : {}, raid: existsSync(join(snapshots, branch, "raid.json")) ? file("raid") : null, ...Object.fromEntries(["arsenal", "industry", "shops"].map((name) => [name, existsSync(join(snapshots, branch, `${name}.json`)) ? file(name) : null])), ...Object.fromEntries(DATASETS.map((name) => [name, file(name)])) };
 }
 
 // ---------- monuments ----------
@@ -219,6 +219,7 @@ if (live.industry) compact("industry", live.industry);
 if (live.shops?.machines.length) compact("shops", shopList(live.shops.machines));
 // Kept as it was when a build's settings could not be read.
 if (Object.keys(live.recyclers).length) compact("recyclers", live.recyclers);
+if (live.techtree?.trees.length) compact("techtree", live.techtree);
 if (live.raid?.structures.length) compact("raid", { ...live.raid, explosives: Object.fromEntries(RAID_TOOLS.filter((name) => live.raid.explosives[name]).map((name) => [name, live.raid.explosives[name]])) });
 compact("monuments", { build: live.build, updated: live.updated, groups: monumentList(live.monuments, live.loot) });
 
