@@ -26,8 +26,9 @@ export async function renderTechTree() {
   show(`<div class="page">${head}
     ${panel("Workbench", `<div class="actions">${trees.map((t) => `<button type="button" class="action" data-level="${t.Level}">Level ${t.Level + 1}</button>`).join("")}</div>
       <div class="fields"><label class="field"><span>Find an item</span><select id="tree-find"><option value="">Choose…</option>${all.map(([item, name]) => `<option value="${esc(item)}">${esc(name)}</option>`).join("")}</select></label></div>
+      <p class="note" id="tree-picked" role="status"></p>
       <div class="tree" id="tree" tabindex="0" role="region" aria-label="Tech tree"></div>`)}
-    <div id="tree-out" aria-live="polite"></div></div>`);
+    <div id="tree-out"></div></div>`);
 
   const at = (node, left, top) => [(node.X - left) * SCALE + PAD, (node.Y - top) * SCALE + PAD];
   const draw = () => {
@@ -66,6 +67,10 @@ export async function renderTechTree() {
     });
     const paid = PAID_WITH[tree.Level], currency = lookup.items.get(paid)?.DisplayName ?? paid;
     const cost = path.filter((n) => n.Item && !n.Free), node = tree.Nodes.find((n) => n.Id === chosen);
+    // Said above the tree: the details below it are usually off the screen.
+    $("#tree-picked").innerHTML = node
+      ? `<b>${esc(nameOf(node.Item))}</b>: ${num(cost.length)} × ${esc(currency)} <button type="button" class="action" data-details>Show unlock order</button>`
+      : "Choose an item in the tree.";
     $("#tree-out").innerHTML = node
       ? panel(nameOf(node.Item), `<p><a href="${link("items", node.Item)}">Item details</a></p>
         <p class="note">${num(cost.length)} × ${esc(currency)} from nothing unlocked, on a server with default settings.${cost.length > 1 ? ` That is 1 for this item and ${num(cost.length - 1)} on the way.` : ""}</p>
@@ -82,7 +87,8 @@ export async function renderTechTree() {
   const page = $("#app .page");
   page.addEventListener("click", (event) => {
     const button = event.target.closest("button");
-    if (button?.dataset.node) { choose(Number(button.dataset.node)); mark(); }
+    if (button?.hasAttribute("data-details")) $("#tree-out").scrollIntoView({ block: "start" });
+    else if (button?.dataset.node) { choose(Number(button.dataset.node)); mark(); }
     else if (button?.dataset.level) { tree = trees.find((t) => t.Level === Number(button.dataset.level)); choose(null); draw(); }
   });
   page.addEventListener("change", (event) => {

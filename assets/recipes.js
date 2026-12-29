@@ -39,7 +39,7 @@ export async function renderRecipes() {
       el.hidden = !((kind === "all" || el.dataset.kind === kind) && words.every((w) => el.dataset.find.includes(w)));
       if (!el.hidden) shown++;
     }
-    $("#recipe-count").textContent = `${num(shown)} recipes`;
+    $("#recipe-count").textContent = shown ? `${num(shown)} recipes` : "No recipes match. Clear the search or choose another kind.";
   };
   $("#app .page").addEventListener("input", filter);
   filter();

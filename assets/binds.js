@@ -70,7 +70,13 @@ export async function renderBinds() {
       queue.clear();
       for (const [name, count] of Object.entries(KITS[button.dataset.kit][1])) if (craftable(name)) queue.set(name, count);
       list();
-    } else if (button?.dataset.drop) { queue.delete(button.dataset.drop); list(); }
+    } else if (button?.dataset.drop) {
+      const at = [...page.querySelectorAll("[data-drop]")].indexOf(button);
+      queue.delete(button.dataset.drop);
+      list();
+      const left = page.querySelectorAll("[data-drop]");
+      (left[Math.min(at, left.length - 1)] ?? $("#bind-add")).focus(); // the button pressed is gone
+    }
   });
   page.addEventListener("change", (event) => {
     const { target } = event;

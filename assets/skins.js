@@ -3,7 +3,7 @@ import { $, atlas, core, esc, images, link, lookup, num } from "./data.js";
 import { state } from "./state.js";
 import { icon, panel } from "./markup.js";
 import { nameOf } from "./weapons.js";
-import { show } from "./app.js";
+import { rememberHash, show } from "./app.js";
 
 // ---------- skins ----------
 
@@ -50,6 +50,12 @@ export async function renderSkins() {
     <div class="fields"><label class="field"><span>Item</span><select id="skin-item">${bases.map((b) => `<option value="${esc(b)}"${b === base ? " selected" : ""}>${esc(nameOf(b))} (${num(skinsOf(b, steam).length)})</option>`).join("")}</select></label></div>
     <div id="skin-out"></div></div>`);
   const draw = () => { $("#skin-out").innerHTML = panel(nameOf(base), gallery(base, skinsOf(base, steam))); };
-  $("#skin-item").addEventListener("change", (event) => { location.hash = link("skins", event.target.value); });
+  // Drawn in place, so arrowing through the list keeps the keyboard where it is.
+  $("#skin-item").addEventListener("change", (event) => {
+    base = event.target.value;
+    history.replaceState(null, "", link("skins", base));
+    rememberHash();
+    draw();
+  });
   draw();
 }

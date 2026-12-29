@@ -1,3 +1,4 @@
+import { message } from "./records.js";
 import { RAID_TOOLS, raidHits, slug } from "./shared.mjs";
 import { atlas, core, esc, link, lookup, num } from "./data.js";
 import { SITE, state } from "./state.js";
@@ -15,6 +16,7 @@ export async function renderVehicles() {
   if (state.tab !== "vehicles") return;
   const chosen = vehicles.find((v) => slug(v.Name) === state.key);
   if (chosen) return detail(chosen, raid);
+  if (state.key && vehicles.length) { show(message("Vehicle not found", `"${state.key}" is not in the vehicle list.`, '<a class="action" href="#vehicles">All vehicles</a>', 1)); return; }
   const head = '<div class="page-head"><h1>Vehicles</h1><p>Health, seats, fuel use and what it takes to destroy each one.</p></div>';
   if (!vehicles.length) { show(`<div class="page">${head}${panel("Not read yet", '<p class="note">Vehicles fill in after the next data update.</p>')}</div>`); return; }
   show(`<div class="page">${head}${GROUPS.map((group) => {
