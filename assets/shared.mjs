@@ -397,6 +397,77 @@ export function crossbreed(own, neighbours) {
   return results.sort((a, b) => b[1] - a[1]);
 }
 
+/**
+ * What `own` becomes when the neighbours are planted in this order, as the game works it out: gene by
+ * gene the first to reach the highest weight wins, so a tie is settled by the order.
+ */
+export function crossbreedInOrder(own, neighbours) {
+  let result = "";
+  const sums = [0, 0, 0, 0, 0];
+  for (let i = 0; i < 6; i++) {
+    sums.fill(0);
+    let top = 0, winner = 0;
+    for (const plant of neighbours) {
+      const g = GENES.indexOf(plant[i]);
+      if ((sums[g] += GENE_WEIGHT[g]) > top) { top = sums[g]; winner = g; }
+    }
+    result += top > GENE_WEIGHT[GENES.indexOf(own[i])] ? GENES[winner] : own[i];
+  }
+  return result;
+}
+
+/**
+ * Every way the ties between these neighbours can be settled by planting order: [{ winners, order }],
+ * where winners holds the gene index that wins each slot.
+ */
+function tieOrders(neighbours) {
+  const names = [...new Set(neighbours)].sort(), counts = names.map((name) => neighbours.filter((n) => n === name).length);
+  const slots = names.map((name) => [...name].map((g) => GENES.indexOf(g)));
+  const tops = [0, 0, 0, 0, 0, 0];
+  for (let i = 0; i < 6; i++) {
+    const sums = [0, 0, 0, 0, 0];
+    for (const plant of neighbours) { const g = GENES.indexOf(plant[i]); tops[i] = Math.max(tops[i], (sums[g] += GENE_WEIGHT[g])); }
+  }
+  const results = new Map(), seen = new Set(), order = [], sums = Array.from({ length: 6 }, () => [0, 0, 0, 0, 0]), winners = [-1, -1, -1, -1, -1, -1];
+  const walk = () => {
+    // What matters from here on is which plants are placed and which genes have already won.
+    const key = `${counts}|${winners}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    if (order.length === neighbours.length) {
+      const id = winners.join();
+      if (!results.has(id)) results.set(id, { winners: [...winners], order: [...order] });
+      return;
+    }
+    for (let p = 0; p < names.length; p++) {
+      if (!counts[p]) continue;
+      const before = winners.slice();
+      counts[p]--;
+      order.push(names[p]);
+      for (let i = 0; i < 6; i++) {
+        const g = slots[p][i];
+        if ((sums[i][g] += GENE_WEIGHT[g]) === tops[i] && winners[i] < 0) winners[i] = g;
+      }
+      walk();
+      for (let i = 0; i < 6; i++) { sums[i][slots[p][i]] -= GENE_WEIGHT[slots[p][i]]; winners[i] = before[i]; }
+      order.pop();
+      counts[p]++;
+    }
+  };
+  walk();
+  return { tops, orders: [...results.values()] };
+}
+
+/** The order to plant these neighbours in for the most wanted genes: { order, genes }. */
+export function plantingOrder(own, neighbours, goal, ties = tieOrders(neighbours)) {
+  let best = null, score = -1;
+  for (const { winners, order } of ties.orders) {
+    const genes = [...own].map((g, i) => (ties.tops[i] > GENE_WEIGHT[GENES.indexOf(g)] ? GENES[winners[i]] : g)).join("");
+    if (geneScore(genes, goal) > score) { score = geneScore(genes, goal); best = { order, genes }; }
+  }
+  return best;
+}
+
 /** How many of a plant's genes count towards a goal such as { G: 3, Y: 3 }. */
 export const geneScore = (genes, goal) => Object.entries(goal).reduce((sum, [gene, want]) => sum + Math.min(want, genes.split(gene).length - 1), 0);
 
@@ -404,8 +475,9 @@ export const PLAN_LIMIT = 12; // different plants the planner searches; beyond t
 
 /**
  * The best single crossbreed from the plants given, assuming each can be cloned as often as needed:
- * which one goes in the middle and which (up to 8) go around it. Best means the highest chance of
- * reaching the goal, then the most wanted genes on average, then the fewest plants.
+ * which one goes in the middle and which (up to 8) go around it, in planting order. Best means the most
+ * wanted genes when planted in that order; then, in case the order is not kept, the highest chance of the
+ * goal and the most wanted genes on average; then the fewest plants.
  * Returns null when nothing beats the best plant already held.
  */
 export function planBreeding(plants, goal) {
@@ -414,7 +486,7 @@ export function planBreeding(plants, goal) {
   const genes = pool.map((plant) => [...plant].map((g) => GENES.indexOf(g)));
   const want = GENES.map((g) => goal[g] ?? 0), needed = want.reduce((a, b) => a + b, 0);
   const held = geneScore(pool[0], goal);
-  let best = { chance: held === needed ? 1 : 0, expected: held, size: 0 }, found = null;
+  let best = { score: held, chance: 1, expected: 6, size: 0 }, found = null;
   const sums = new Array(30).fill(0), around = [];
 
   // The chance the offspring has every wanted gene, and how many wanted genes it has on average.
@@ -447,6 +519,7 @@ export function planBreeding(plants, goal) {
       for (let g = 0; g < 5; g++) if (sums[i * 5 + g] > tops[i]) tops[i] = sums[i * 5 + g];
       winners[i] = slotOutcomes(sums, i * 5, 0);
     }
+    let ties = null; // worked out once for these neighbours, whichever plant goes in the middle
     for (let c = 0; c < pool.length; c++) {
       const own = genes[c];
       const applied = winners.map((list, i) => (tops[i] > GENE_WEIGHT[own[i]] ? list : null));
@@ -459,12 +532,16 @@ export function planBreeding(plants, goal) {
         for (let i = 0; i < 6; i++) if (applied[i] ? applied[i].includes(g) : own[i] === g) can++;
         ceiling += Math.min(want[g], can);
       }
-      if (ceiling < (best.chance ? needed : best.expected - 1e-9)) continue;
+      if (ceiling < best.score || (ceiling === best.score && !found)) continue;
       const { chance, expected } = rate(own, applied);
       const better = chance - best.chance || expected - best.expected;
-      if (better > 1e-9 || (Math.abs(better) <= 1e-9 && found && around.length < best.size)) {
-        best = { chance, expected, size: around.length };
-        found = { centre: pool[c], around: around.map((p) => pool[p]) };
+      const safer = better > 1e-9 || (Math.abs(better) <= 1e-9 && around.length < best.size);
+      if (ceiling === best.score && !safer) continue;
+      const { order, genes: result } = plantingOrder(pool[c], around.map((p) => pool[p]), goal, (ties ??= tieOrders(around.map((p) => pool[p]))));
+      const score = geneScore(result, goal);
+      if (score > best.score || (score === best.score && found && safer)) {
+        best = { score, chance, expected, size: around.length };
+        found = { centre: pool[c], around: order, genes: result };
       }
     }
   };
@@ -482,6 +559,62 @@ export function planBreeding(plants, goal) {
   };
   choose(0);
   return found && { ...found, chance: best.chance, expected: best.expected, outcomes: crossbreed(found.centre, found.around) };
+}
+
+const ROUTE_POOL = 12, ROUTE_NEIGHBOURS = 4;
+
+/** Plants worth keeping: the best first, then those that add a wanted gene in a place none before had. */
+function useful(plants, goal, count) {
+  const left = [...plants].sort((a, b) => geneScore(b, goal) - geneScore(a, goal)), kept = [], places = new Set();
+  const news = (plant) => [...plant].filter((g, i) => goal[g] && !places.has(i + g)).length;
+  while (left.length && kept.length < count) {
+    let at = 0;
+    for (let i = 1; i < left.length; i++) if (news(left[i]) * 2 + geneScore(left[i], goal) > news(left[at]) * 2 + geneScore(left[at], goal)) at = i;
+    const [plant] = left.splice(at, 1);
+    [...plant].forEach((g, i) => places.add(i + g));
+    kept.push(plant);
+  }
+  return kept;
+}
+
+/**
+ * Crosses one after another towards the goal, each planted in the order given: { steps: [{ centre,
+ * around, genes }], genes } for the best plant reached, or null when nothing beats the plants held.
+ * A search of the most promising plants, so a shorter route may exist.
+ */
+export function planRoute(plants, goal, rounds = 5) {
+  const held = [...new Set(plants.filter(isPlant))], needed = Object.values(goal).reduce((a, b) => a + b, 0);
+  const made = new Map();
+  let pool = useful(held, goal, ROUTE_POOL), best = null, bestScore = Math.max(0, ...held.map((p) => geneScore(p, goal)));
+  for (let round = 0; round < rounds && bestScore < needed && pool.length > 1; round++) {
+    const found = new Map(), around = [];
+    const grow = (size) => {
+      if (around.length < size) {
+        for (const plant of pool) { around.push(plant); grow(size); around.pop(); }
+        return;
+      }
+      for (const centre of pool) {
+        const genes = crossbreedInOrder(centre, around);
+        if (!found.has(genes) && !made.has(genes) && !held.includes(genes)) found.set(genes, { centre, around: [...around], genes });
+      }
+    };
+    for (let size = 1; size <= ROUTE_NEIGHBOURS; size++) grow(size);
+    for (const [genes, step] of found) if (geneScore(genes, goal) > bestScore) { best = genes; bestScore = geneScore(genes, goal); made.set(genes, step); }
+    const next = useful([...pool, ...found.keys()], goal, ROUTE_POOL);
+    for (const genes of next) if (found.has(genes)) made.set(genes, found.get(genes));
+    pool = next;
+  }
+  if (!best) return null;
+  const steps = [], done = new Set(held);
+  const trace = (genes) => {
+    if (done.has(genes)) return;
+    done.add(genes);
+    const step = made.get(genes);
+    for (const parent of [step.centre, ...step.around]) trace(parent);
+    steps.push(step);
+  };
+  trace(best);
+  return { steps, genes: best };
 }
 
 /**

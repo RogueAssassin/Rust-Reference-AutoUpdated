@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { diffDataset, imageUrl, isWipeDay, nextWipe, wipeTime, rawCost, recycleOutput, raidHits, RAID_TOOLS, compatibleAmmo, weaponStats, upkeepShare, upkeepBrackets, upkeepGroup, smelt, canCook, shopList, wipeDates, craftBind, crossbreed, geneScore, planBreeding, unlockPath, slug, cameraGroups, powerPlan, boostText, mergeRecipes, isAnimal, livestockOdds, livestockPairs } from "../assets/shared.mjs";
+import { diffDataset, imageUrl, isWipeDay, nextWipe, wipeTime, rawCost, recycleOutput, raidHits, RAID_TOOLS, compatibleAmmo, weaponStats, upkeepShare, upkeepBrackets, upkeepGroup, smelt, canCook, shopList, wipeDates, craftBind, crossbreed, geneScore, planBreeding, crossbreedInOrder, plantingOrder, planRoute, unlockPath, slug, cameraGroups, powerPlan, boostText, mergeRecipes, isAnimal, livestockOdds, livestockPairs } from "../assets/shared.mjs";
 import { readGenes } from "../assets/genescan.mjs";
 import { parseSkins, fetchSkins } from "../scripts/skins.mjs";
 import { itemPages } from "../scripts/pages.mjs";
@@ -244,4 +244,31 @@ test("livestock young get one copy from each parent and show the better", () => 
   assert.ok(Math.abs(livestockOdds(animal("f", "1?"), animal("m", "00"), wild).genes[0].shows[0] - 0.1875) < 1e-9);
   assert.equal(livestockPairs([animal("f", "00"), animal("m", "00", "poor"), animal("m", "22", "good")], wild)[0].father.name, "good");
   assert.ok(isAnimal(animal("f", "2?")) && !isAnimal(animal("f", "02")));
+});
+
+test("planting order settles a tie between genes", () => {
+  assert.equal(crossbreedInOrder("HHHHHH", ["WHHHHH", "XHHHHH"]), "WHHHHH");
+  assert.equal(crossbreedInOrder("HHHHHH", ["XHHHHH", "WHHHHH"]), "XHHHHH");
+  // Green against green: two of each, and the one complete first wins.
+  assert.equal(crossbreedInOrder("HHHHHH", ["GHHHHH", "YHHHHH", "YHHHHH", "GHHHHH"])[0], "Y");
+  const planned = plantingOrder("HHHHHH", ["YHHHHH", "GHHHHH", "YHHHHH", "GHHHHH"], { G: 1 });
+  assert.equal(planned.genes, "GHHHHH");
+  assert.equal(crossbreedInOrder("HHHHHH", planned.order), "GHHHHH");
+  const single = planBreeding(["GGHYYY", "HHGYYY", "YYGYYY"], { G: 3, Y: 3 });
+  assert.equal(crossbreedInOrder(single.centre, single.around), single.genes);
+});
+
+test("a route crosses again when one cross is not enough", () => {
+  const goal = { G: 3, Y: 3 }, plants = ["WYWWGG", "XYGYGH", "YWXXXG", "YXXWHW"];
+  const route = planRoute(plants, goal);
+  assert.ok(route.steps.length >= 2);
+  const have = new Set(plants);
+  for (const step of route.steps) {
+    for (const parent of [step.centre, ...step.around]) assert.ok(have.has(parent), parent);
+    assert.equal(crossbreedInOrder(step.centre, step.around), step.genes);
+    have.add(step.genes);
+  }
+  assert.equal(geneScore(route.genes, goal), 6);
+  assert.ok(geneScore(planBreeding(plants, goal)?.genes ?? "", goal) < 6);
+  assert.equal(planRoute(["GGGYYY", "XXXXXX"], goal), null);
 });

@@ -40,36 +40,42 @@ function badges(data, width, height) {
   return found;
 }
 
-/** The letter inside a badge: what differs clearly in brightness from the badge's own colour. */
+/** The letter inside a badge: how far each pixel is from the badge's own brightness towards the lettering's. */
 function letter(data, width, badge) {
-  const radius = badge.size * 0.36, light = (at) => data[at] * 0.3 + data[at + 1] * 0.6 + data[at + 2] * 0.1;
+  const radius = badge.size * 0.36, light = (x, y) => { const at = (y * width + x) * 4; return data[at] * 0.3 + data[at + 1] * 0.6 + data[at + 2] * 0.1; };
   const inside = [], own = [];
   for (let y = Math.round(badge.y - radius); y <= badge.y + radius; y++) {
     for (let x = Math.round(badge.x - radius); x <= badge.x + radius; x++) {
       if ((x - badge.x) ** 2 + (y - badge.y) ** 2 > radius ** 2) continue;
-      const at = (y * width + x) * 4;
-      inside.push({ x, y, at });
-      if (colour(data, at) === badge.kind) own.push(light(at));
+      inside.push([x, y, light(x, y)]);
+      if (colour(data, (y * width + x) * 4) === badge.kind) own.push(light(x, y));
     }
   }
   if (!own.length) return null;
   const base = own.sort((a, b) => a - b)[own.length >> 1];
-  const ink = new Set(inside.filter((p) => colour(data, p.at) !== badge.kind && Math.abs(light(p.at) - base) > 45).map((p) => p.y * width + p.x));
-  if (ink.size < 6) return null;
-  const xs = [...ink].map((i) => i % width), ys = [...ink].map((i) => Math.floor(i / width));
+  const peak = inside.map((p) => p[2]).sort((a, b) => a - b)[Math.floor(inside.length * 0.97)];
+  if (peak - base < 45) return null;
+  const ink = new Map(inside.map(([x, y, value]) => [y * width + x, Math.min(1, Math.max(0, (value - base) / (peak - base)))]));
+  const marked = [...ink].filter(([, value]) => value > 0.4).map(([i]) => i);
+  if (marked.length < 6) return null;
+  const xs = marked.map((i) => i % width), ys = marked.map((i) => Math.floor(i / width));
   const left = Math.min(...xs), top = Math.min(...ys), w = Math.max(...xs) - left + 1, h = Math.max(...ys) - top + 1;
+  // Read between the pixels, so that a small letter keeps its shape.
+  const at = (x, y) => ink.get(y * width + x) ?? 0;
   const grid = Array.from({ length: COLUMNS * ROWS }, (_, i) => {
-    const x = left + Math.floor(((i % COLUMNS) + 0.5) * w / COLUMNS), y = top + Math.floor((Math.floor(i / COLUMNS) + 0.5) * h / ROWS);
-    return ink.has(y * width + x) ? 1 : 0;
+    const x = Math.max(0, ((i % COLUMNS) + 0.5) * w / COLUMNS - 0.5), y = Math.max(0, (Math.floor(i / COLUMNS) + 0.5) * h / ROWS - 0.5);
+    const x0 = left + Math.floor(x), y0 = top + Math.floor(y), fx = x % 1, fy = y % 1;
+    return (at(x0, y0) * (1 - fx) + at(x0 + 1, y0) * fx) * (1 - fy) + (at(x0, y0 + 1) * (1 - fx) + at(x0 + 1, y0 + 1) * fx) * fy;
   });
   // The share of a block of the grid that is ink.
   const filled = (rows, columns) => rows.reduce((sum, r) => sum + columns.reduce((n, c) => n + grid[r * COLUMNS + c], 0), 0) / (rows.length * columns.length);
   // Red is W or X: halfway down an X has drawn together into its crossing, while a W is still wide.
-  const span = (r) => { const at = [...Array(COLUMNS).keys()].filter((c) => grid[r * COLUMNS + c]); return at.length ? at.at(-1) - at[0] + 1 : 0; };
+  const span = (r) => { const on = [...Array(COLUMNS).keys()].filter((c) => grid[r * COLUMNS + c] > 0.5); return on.length ? on.at(-1) - on[0] + 1 : 0; };
   if (badge.kind === 2) return (span(6) + span(7)) / 2 >= 7 ? "W" : "X";
-  // Green is G, Y or H: only a G has a bar across the top, and of the others only a Y stands on a middle stem.
-  if (filled([0, 1], [4, 5]) > 0.5) return "G";
-  return filled([11, 12, 13], [4, 5]) > 0.5 ? "Y" : "H";
+  // Green is G, Y or H: a G is round, so its top has more ink in the middle than at the corners. At the
+  // bottom an H stands on its two sides and a Y on its stem.
+  if (filled([0], [3, 4, 5, 6]) > filled([0], [0, 1, 8, 9]) + 0.25) return "G";
+  return filled([11, 12, 13], [0, 1, 8, 9]) > filled([11, 12, 13], [4, 5]) ? "H" : "Y";
 }
 
 /**
