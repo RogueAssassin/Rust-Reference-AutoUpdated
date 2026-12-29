@@ -510,3 +510,9 @@ footer .build { margin-left: auto; font-variant-numeric: tabular-nums; }
 .swatches { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
 .swatch { padding: 4px; min-width: 56px; min-height: 56px; display: grid; place-items: center; background: none; border: 1px solid transparent; border-radius: 8px; cursor: pointer; color: inherit; }
 .swatch[aria-pressed="true"] { border-color: currentColor; }
+
+/* ---------- livestock ---------- */
+.alleles { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.allele { padding: 1px 6px; border: 1px solid var(--line-strong); border-radius: var(--r-md); font-size: var(--fs-xs); }
+.allele.a0 { border-color: var(--accent); }
+.allele.a2 { border-color: var(--text); font-weight: 600; }

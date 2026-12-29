@@ -11,6 +11,7 @@ The source of [api.roguegaming.com.au](https://api.roguegaming.com.au/): a searc
 - **Calculators** for crafting, base upkeep, smelting and recycling.
 - **Craft binds**: queue a kit, pick a key and copy the F1 console line, with a share link.
 - **Plant genetics**: the planter layout that breeds a better plant from the ones you have.
+- **Livestock genetics**: which two of your animals to breed, and the odds for each gene of their young.
 - **Tech tree**: each workbench's tree, with the unlock path and cost of any item.
 - **Vehicles**: health, seats, fuel use and the explosives needed to destroy each one.
 - **CCTV codes**: the camera codes at each monument.

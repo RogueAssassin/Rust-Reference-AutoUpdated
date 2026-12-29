@@ -5,6 +5,9 @@ const API = "https://api.steampowered.com";
 // The addresses Facepunch and Steam serve skin pictures from.
 const HOSTS = /(^|\.)(steamstatic\.com|steamusercontent\.com|akamaihd\.net|facepunch\.com|playrust\.com|amazonaws\.com)$/;
 
+// Items Steam lists under another name than the game's.
+const RENAMED = new Map([["lr300.item", "rifle.lr300"]]);
+
 /** [{ id, item, name, icon }] from Steam's list of item definitions; anything unexpected is left out. */
 export function parseSkins(definitions) {
   if (!Array.isArray(definitions)) throw new Error("Steam's item list is not a list");
@@ -15,7 +18,7 @@ export function parseSkins(definitions) {
     let icon;
     try { icon = new URL(entry.icon_url_large || entry.icon_url); } catch { continue; }
     if (icon.protocol !== "https:" || !HOSTS.test(icon.hostname)) continue;
-    skins.push({ id: Number(itemdefid), item, name: name.slice(0, 120), icon: icon.href });
+    skins.push({ id: Number(itemdefid), item: RENAMED.get(item) ?? item, name: name.slice(0, 120), icon: icon.href });
   }
   return skins.sort((a, b) => a.item.localeCompare(b.item) || a.name.localeCompare(b.name) || a.id - b.id);
 }

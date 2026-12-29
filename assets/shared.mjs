@@ -567,3 +567,42 @@ export function mergeRecipes(recipes) {
   }
   return [...merged.values()];
 }
+
+// ---------- livestock genetics ----------
+// As the game does it: an animal has two copies of every gene and shows the better one. A young one
+// gets one copy from each parent, picked at random, and each may then be rolled afresh (mutation).
+
+export const ALLELES = ["Bad", "Ok", "Good"];
+export const LIVESTOCK_GENES = [["yield", "Yield"], ["fertility", "Fertility"], ["hardiness", "Hardiness"], ["dung", "Dung"]];
+
+/** { name, sex: "f" | "m", genes }: per gene the copy shown (0 to 2), then the hidden one (0 to 2, or ?). */
+export const isAnimal = (a) => typeof a?.name === "string" && (a.sex === "f" || a.sex === "m") && /^(?:0[0?]|1[01?]|2[012?]){4}$/.test(a.genes);
+
+// The chance of each copy this parent hands on. An unknown one is as likely as in a wild animal that shows this.
+function passed(pair, wild, mutation) {
+  const chance = [0, 0, 0], shown = Number(pair[0]);
+  chance[shown] += 0.5;
+  if (pair[1] !== "?") chance[Number(pair[1])] += 0.5;
+  else {
+    const possible = wild.slice(0, shown + 1), total = possible.reduce((a, b) => a + b, 0);
+    if (total) possible.forEach((p, i) => { chance[i] += (0.5 * p) / total; });
+    else chance[shown] += 0.5;
+  }
+  return chance.map((p, i) => p * (1 - mutation) + wild[i] * mutation);
+}
+
+/** For each gene the chance a young one shows Bad, Ok or Good, and of two Good copies. `wild` is [bad, ok, good]. */
+export function livestockOdds(mother, father, wild, mutation = 0) {
+  const genes = LIVESTOCK_GENES.map((_, i) => {
+    const m = passed(mother.genes.slice(i * 2, i * 2 + 2), wild, mutation), f = passed(father.genes.slice(i * 2, i * 2 + 2), wild, mutation);
+    const bad = m[0] * f[0], okOrWorse = (m[0] + m[1]) * (f[0] + f[1]);
+    return { shows: [bad, okOrWorse - bad, 1 - okOrWorse], pure: m[2] * f[2] };
+  });
+  return { genes, allGood: genes.reduce((p, g) => p * g.shows[2], 1), allPure: genes.reduce((p, g) => p * g.pure, 1), quality: genes.reduce((sum, g) => sum + g.shows[1] / 2 + g.shows[2] + g.pure / 10, 0) };
+}
+
+/** Every female with every male, the most promising first. */
+export function livestockPairs(herd, wild, mutation = 0) {
+  return herd.filter((a) => a.sex === "f").flatMap((mother) => herd.filter((a) => a.sex === "m").map((father) => ({ mother, father, odds: livestockOdds(mother, father, wild, mutation) })))
+    .sort((a, b) => b.odds.quality - a.odds.quality || b.odds.allGood - a.odds.allGood);
+}

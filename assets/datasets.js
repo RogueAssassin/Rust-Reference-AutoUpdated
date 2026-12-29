@@ -175,6 +175,6 @@ export const VIEWS = {
     ])],
   },
 };
-export const PAGES = { raids: "Raiding", weapons: "Weapons", shops: "Shops", calculators: "Calculators", binds: "Craft binds", genetics: "Plant genetics", techtree: "Tech tree", vehicles: "Vehicles", cctv: "CCTV codes", electricity: "Electricity", recipes: "Tea and food", skins: "Skins", changes: "Updates", upcoming: "Coming next", versions: "Versions", synclog: "Sync log", api: "API" };
+export const PAGES = { raids: "Raiding", weapons: "Weapons", shops: "Shops", calculators: "Calculators", binds: "Craft binds", genetics: "Plant genetics", livestock: "Livestock genetics", techtree: "Tech tree", vehicles: "Vehicles", cctv: "CCTV codes", electricity: "Electricity", recipes: "Tea and food", skins: "Skins", changes: "Updates", upcoming: "Coming next", versions: "Versions", synclog: "Sync log", api: "API" };
 export const UPDATE_PAGES = ["changes", "upcoming", "versions", "synclog"];
 export const SORTS = [["auto", "Best match"], ["name", "Name A–Z"], ["name-desc", "Name Z–A"]];
