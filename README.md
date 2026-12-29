@@ -8,7 +8,9 @@ The source of [api.roguegaming.com.au](https://api.roguegaming.com.au/): a searc
 - **Blueprints**, **Entities**, **Prefabs**, **ConVars** and **Commands**, each searchable and filterable.
 - **Loot**: every crate, barrel and stash with drop chances, and "found in" on each item.
 - **Raiding**, **Weapons** (with side-by-side comparison) and **Shops**: what it takes to get through, what weapons do and what NPC vending machines charge.
-- **Calculators** for crafting, base upkeep and smelting.
+- **Calculators** for crafting, base upkeep, smelting and recycling.
+- **Craft binds**: queue a kit, pick a key and copy the F1 console line, with a share link.
+- **Plant genetics**: the planter layout that breeds a better plant from the ones you have.
 - A page of its own for every item (`items/rifle.ak/`), so links preview properly in Discord and can be found by Google.
 - **Monuments**: tier, size, keycards and services.
 - **Updates**: what each game update added, what the test branches will change next, and the sync log.

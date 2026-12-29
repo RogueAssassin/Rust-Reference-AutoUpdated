@@ -1,11 +1,13 @@
 // The entry point: routing and events. Each other section of the site is its own file.
 import { $, esc, fetchJson, load, loadError } from "./data.js";
-import { PAGES, UPDATE_PAGES, VIEWS } from "./datasets.js";
+import { PAGES, VIEWS } from "./datasets.js";
 import { SITE, fresh, lastList, listHash, listMemory, listing, parseHash, setListing, state } from "./state.js";
 import { renderRaids } from "./raiding.js";
 import { renderWeapons } from "./weapons.js";
 import { renderShops } from "./shops.js";
 import { renderCalculators } from "./calculators.js";
+import { renderBinds } from "./binds.js";
+import { renderGenetics } from "./genetics.js";
 import { renderRecord, selectSubtab } from "./records.js";
 import { addBatch, applyList, filterBar, nearEnd, renderList } from "./lists.js";
 import { SEARCHED, closeHits, dropSearch, moveHit, renderHits, renderHome } from "./home.js";
@@ -20,18 +22,40 @@ export function show(html, busy = false) {
 }
 
 export function markNav() {
-  const nav = $("#nav");
-  nav.querySelectorAll("a").forEach((a) => {
-    const { tab } = a.dataset, active = tab === state.tab || (tab === "changes" && UPDATE_PAGES.includes(state.tab));
+  $("#nav").querySelectorAll("a").forEach((a) => {
+    const { tab } = a.dataset, active = tab === state.tab;
     if (active) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
     // Other datasets reopen with their last search; the current one resets to the full list.
     a.setAttribute("href", (!active && lastList[tab]) || `#${tab}`);
   });
-  // On narrow screens the nav scrolls sideways; keep the current page in view.
-  const active = nav.querySelector("[aria-current]");
-  if (active && nav.scrollWidth > nav.clientWidth) nav.scrollTo({ left: active.offsetLeft - (nav.clientWidth - active.offsetWidth) / 2 });
-  else if (!active) nav.scrollTo({ left: 0 });
+  // A menu's button is marked when the current page is inside it.
+  $("#nav").querySelectorAll(".group").forEach((group) => group.classList.toggle("current", Boolean(group.querySelector("[aria-current]"))));
 }
+
+/** Open one of the header menus and close the others; with nothing given, close them all. */
+function openMenu(button = null) {
+  $("#nav").querySelectorAll("button").forEach((other) => {
+    const open = other === button;
+    other.setAttribute("aria-expanded", String(open));
+    other.nextElementSibling.hidden = !open;
+  });
+}
+document.addEventListener("click", (event) => {
+  const button = event.target.closest("#nav button");
+  openMenu(button?.getAttribute("aria-expanded") === "false" ? button : null);
+});
+$("#nav").addEventListener("focusout", (event) => {
+  const group = event.target.closest(".group");
+  if (group && event.relatedTarget && !group.contains(event.relatedTarget)) openMenu();
+});
+// Before the page's own Escape handling, which would leave the record being read.
+document.addEventListener("keydown", (event) => {
+  const button = event.key === "Escape" && $('#nav button[aria-expanded="true"]');
+  if (!button) return;
+  event.stopImmediatePropagation();
+  openMenu();
+  button.focus();
+}, true);
 
 export let restoring = false; // true when returning to a list (Back, breadcrumb, Escape), false when a link opened it
 let followed = false; // set by a click on an ordinary in-page link just before the hash changes
@@ -57,7 +81,7 @@ async function route() {
     else if (PAGES[tab]) {
       document.title = `${PAGES[tab]} · ${SITE}`;
       show(`<div class="page"><div class="page-head"><h1>${PAGES[tab]}</h1><p>Loading…</p></div></div>`, true);
-      await { raids: renderRaids, weapons: renderWeapons, shops: renderShops, calculators: renderCalculators, changes: renderReleases, upcoming: renderUpcoming, versions: renderVersions, synclog: renderSyncLog, api: renderApi }[tab]();
+      await { raids: renderRaids, weapons: renderWeapons, shops: renderShops, calculators: renderCalculators, binds: renderBinds, genetics: renderGenetics, changes: renderReleases, upcoming: renderUpcoming, versions: renderVersions, synclog: renderSyncLog, api: renderApi }[tab]();
       if (state.tab === tab) $("#app").removeAttribute("aria-busy");
     } else await (key == null ? renderList() : renderRecord());
     if (state.tab === tab && state.key === key && !(VIEWS[tab] && key == null)) restorePage();

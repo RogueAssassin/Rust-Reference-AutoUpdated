@@ -15,19 +15,49 @@
   <header class="top">
     <a class="brand" href="#home"><img class="logo" src="assets/logo.svg" alt="" width="30" height="30"><b>Rogue Rust</b></a>
     <nav id="nav" class="nav" aria-label="Main">
-      <a href="#items" data-tab="items">Items</a>
-      <a href="#blueprints" data-tab="blueprints">Blueprints</a>
-      <a href="#raids" data-tab="raids">Raiding</a>
-      <a href="#weapons" data-tab="weapons">Weapons</a>
-      <a href="#shops" data-tab="shops">Shops</a>
-      <a href="#calculators" data-tab="calculators">Calculators</a>
-      <a href="#loot" data-tab="loot">Loot</a>
-      <a href="#monuments" data-tab="monuments">Monuments</a>
-      <a href="#entities" data-tab="entities">Entities</a>
-      <a href="#prefabs" data-tab="prefabs">Prefabs</a>
-      <a href="#convars" data-tab="convars">ConVars</a>
-      <a href="#commands" data-tab="commands">Commands</a>
-      <a href="#changes" data-tab="changes">Updates</a>
+      <div class="group">
+        <button type="button" aria-expanded="false" aria-controls="menu-database">Database</button>
+        <div class="menu" id="menu-database" hidden>
+          <a href="#items" data-tab="items">Items</a>
+          <a href="#blueprints" data-tab="blueprints">Blueprints</a>
+          <a href="#entities" data-tab="entities">Entities</a>
+          <a href="#prefabs" data-tab="prefabs">Prefabs</a>
+          <a href="#convars" data-tab="convars">ConVars</a>
+          <a href="#commands" data-tab="commands">Commands</a>
+        </div>
+      </div>
+      <div class="group">
+        <button type="button" aria-expanded="false" aria-controls="menu-world">World</button>
+        <div class="menu" id="menu-world" hidden>
+          <a href="#loot" data-tab="loot">Loot</a>
+          <a href="#monuments" data-tab="monuments">Monuments</a>
+          <a href="#shops" data-tab="shops">Shops</a>
+        </div>
+      </div>
+      <div class="group">
+        <button type="button" aria-expanded="false" aria-controls="menu-combat">Combat</button>
+        <div class="menu" id="menu-combat" hidden>
+          <a href="#raids" data-tab="raids">Raiding</a>
+          <a href="#weapons" data-tab="weapons">Weapons</a>
+        </div>
+      </div>
+      <div class="group">
+        <button type="button" aria-expanded="false" aria-controls="menu-tools">Tools</button>
+        <div class="menu" id="menu-tools" hidden>
+          <a href="#calculators" data-tab="calculators">Calculators</a>
+          <a href="#binds" data-tab="binds">Craft binds</a>
+          <a href="#genetics" data-tab="genetics">Plant genetics</a>
+        </div>
+      </div>
+      <div class="group">
+        <button type="button" aria-expanded="false" aria-controls="menu-updates">Updates</button>
+        <div class="menu" id="menu-updates" hidden>
+          <a href="#changes" data-tab="changes">Released</a>
+          <a href="#upcoming" data-tab="upcoming">Coming next</a>
+          <a href="#versions" data-tab="versions">Versions</a>
+          <a href="#synclog" data-tab="synclog">Sync log</a>
+        </div>
+      </div>
       <a href="#api" data-tab="api">API</a>
     </nav>
     <a class="status" id="status" href="#synclog"><small id="statusLabel">Data</small><b id="statusMain">…</b></a>

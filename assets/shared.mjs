@@ -357,3 +357,129 @@ export function lootChances(container) {
     .map((drop) => ({ ...drop, chance: Math.round(drop.chance * 1e5) / 1e5 }))
     .sort((a, b) => b.chance - a.chance);
 }
+
+/** The dates of the next `count` forced wipes. */
+export function wipeDates(from, count) {
+  const dates = [];
+  for (let at = from; dates.length < count; at = new Date(wipeTime(dates.at(-1)))) dates.push(nextWipe(at));
+  return dates;
+}
+
+/** A console line that crafts a list of [itemId, crafts] with one key press. */
+export const craftBind = (key, queue) => `bind ${key} "${queue.map(([id, crafts]) => `craft.add ${id} ${crafts}`).join(";")}"`;
+
+// ---------- plant genetics ----------
+
+export const GENES = ["G", "Y", "H", "W", "X"];
+// How strongly a neighbour's gene counts when crossbreeding: 0.6 for good genes, 1 for bad ones (kept in fifths, so sums are exact).
+const GENE_WEIGHT = [3, 3, 3, 5, 5];
+export const isPlant = (genes) => /^[GYHWX]{6}$/.test(genes);
+
+/** The genes one slot can turn into, from the summed neighbour weights: a tie for strongest is settled at random. */
+function slotOutcomes(sums, at, own) {
+  let top = 0;
+  for (let g = 0; g < 5; g++) if (sums[at + g] > top) top = sums[at + g];
+  if (top <= GENE_WEIGHT[own]) return null; // the plant keeps its own gene
+  const winners = [];
+  for (let g = 0; g < 5; g++) if (sums[at + g] === top) winners.push(g);
+  return winners;
+}
+
+/** Every offspring of `own` surrounded by `neighbours`, as [genes, chance], most likely first. */
+export function crossbreed(own, neighbours) {
+  const sums = new Array(30).fill(0);
+  for (const plant of neighbours) for (let i = 0; i < 6; i++) { const g = GENES.indexOf(plant[i]); sums[i * 5 + g] += GENE_WEIGHT[g]; }
+  let results = [["", 1]];
+  for (let i = 0; i < 6; i++) {
+    const winners = slotOutcomes(sums, i * 5, GENES.indexOf(own[i]));
+    results = results.flatMap(([genes, chance]) => (winners ? winners.map((g) => [genes + GENES[g], chance / winners.length]) : [[genes + own[i], chance]]));
+  }
+  return results.sort((a, b) => b[1] - a[1]);
+}
+
+/** How many of a plant's genes count towards a goal such as { G: 3, Y: 3 }. */
+export const geneScore = (genes, goal) => Object.entries(goal).reduce((sum, [gene, want]) => sum + Math.min(want, genes.split(gene).length - 1), 0);
+
+export const PLAN_LIMIT = 12; // different plants the planner searches; beyond this the search gets slow
+
+/**
+ * The best single crossbreed from the plants given, assuming each can be cloned as often as needed:
+ * which one goes in the middle and which (up to 8) go around it. Best means the highest chance of
+ * reaching the goal, then the most wanted genes on average, then the fewest plants.
+ * Returns null when nothing beats the best plant already held.
+ */
+export function planBreeding(plants, goal) {
+  const pool = [...new Set(plants.filter(isPlant))].sort((a, b) => geneScore(b, goal) - geneScore(a, goal)).slice(0, PLAN_LIMIT);
+  if (pool.length < 2) return null;
+  const genes = pool.map((plant) => [...plant].map((g) => GENES.indexOf(g)));
+  const want = GENES.map((g) => goal[g] ?? 0), needed = want.reduce((a, b) => a + b, 0);
+  const held = geneScore(pool[0], goal);
+  let best = { chance: held === needed ? 1 : 0, expected: held, size: 0 }, found = null;
+  const sums = new Array(30).fill(0), around = [];
+
+  // The chance the offspring has every wanted gene, and how many wanted genes it has on average.
+  const rate = (own, winners) => {
+    let states = new Map([[0, 1]]);
+    for (let i = 0; i < 6; i++) {
+      const options = winners[i] ?? [own[i]], next = new Map();
+      for (const [state, chance] of states) {
+        for (const g of options) {
+          // state holds the count of each gene, three bits apiece
+          const to = state + (1 << (g * 3));
+          next.set(to, (next.get(to) ?? 0) + chance / options.length);
+        }
+      }
+      states = next;
+    }
+    let chance = 0, expected = 0;
+    for (const [state, p] of states) {
+      let score = 0;
+      for (let g = 0; g < 5; g++) score += Math.min(want[g], (state >> (g * 3)) & 7);
+      expected += score * p;
+      if (score === needed) chance += p;
+    }
+    return { chance, expected };
+  };
+
+  const consider = () => {
+    const winners = [null, null, null, null, null, null], tops = [0, 0, 0, 0, 0, 0];
+    for (let i = 0; i < 6; i++) {
+      for (let g = 0; g < 5; g++) if (sums[i * 5 + g] > tops[i]) tops[i] = sums[i * 5 + g];
+      winners[i] = slotOutcomes(sums, i * 5, 0);
+    }
+    for (let c = 0; c < pool.length; c++) {
+      const own = genes[c];
+      const applied = winners.map((list, i) => (tops[i] > GENE_WEIGHT[own[i]] ? list : null));
+      if (applied.every((list) => !list)) continue;
+      // Most layouts cannot match the best one even with every tie going well: skip the sums for those.
+      let ceiling = 0;
+      for (let g = 0; g < 5; g++) {
+        if (!want[g]) continue;
+        let can = 0;
+        for (let i = 0; i < 6; i++) if (applied[i] ? applied[i].includes(g) : own[i] === g) can++;
+        ceiling += Math.min(want[g], can);
+      }
+      if (ceiling < (best.chance ? needed : best.expected - 1e-9)) continue;
+      const { chance, expected } = rate(own, applied);
+      const better = chance - best.chance || expected - best.expected;
+      if (better > 1e-9 || (Math.abs(better) <= 1e-9 && found && around.length < best.size)) {
+        best = { chance, expected, size: around.length };
+        found = { centre: pool[c], around: around.map((p) => pool[p]) };
+      }
+    }
+  };
+
+  // Every way of choosing up to 8 neighbours, with repeats.
+  const choose = (from) => {
+    for (let p = from; p < pool.length; p++) {
+      around.push(p);
+      for (let i = 0; i < 6; i++) sums[i * 5 + genes[p][i]] += GENE_WEIGHT[genes[p][i]];
+      consider();
+      if (around.length < 8) choose(p);
+      for (let i = 0; i < 6; i++) sums[i * 5 + genes[p][i]] -= GENE_WEIGHT[genes[p][i]];
+      around.pop();
+    }
+  };
+  choose(0);
+  return found && { ...found, chance: best.chance, expected: best.expected, outcomes: crossbreed(found.centre, found.around) };
+}

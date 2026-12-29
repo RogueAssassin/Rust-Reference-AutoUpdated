@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { diffDataset, imageUrl, isWipeDay, nextWipe, wipeTime, rawCost, recycleOutput, raidHits, RAID_TOOLS, compatibleAmmo, weaponStats, upkeepShare, upkeepBrackets, upkeepGroup, smelt, canCook, shopList } from "../assets/shared.mjs";
+import { diffDataset, imageUrl, isWipeDay, nextWipe, wipeTime, rawCost, recycleOutput, raidHits, RAID_TOOLS, compatibleAmmo, weaponStats, upkeepShare, upkeepBrackets, upkeepGroup, smelt, canCook, shopList, wipeDates, craftBind, crossbreed, geneScore, planBreeding } from "../assets/shared.mjs";
 import { itemPages } from "../scripts/pages.mjs";
 import { dropOldBranches, pendingBranches, tidyGameFolder } from "../scripts/gamefiles.mjs";
 
@@ -141,4 +141,31 @@ test("attachments change a gun; a large group pays more upkeep", () => {
   assert.equal(upkeepGroup(10, convar).toFixed(2), "1.12");
   assert.equal(upkeepGroup(12, convar).toFixed(2), "1.20");
   assert.equal(upkeepGroup(500, convar), 3);
+});
+
+test("wipe dates and craft binds", () => {
+  assert.deepEqual(wipeDates(new Date("2026-12-30T00:00:00Z"), 3), ["2027-01-07", "2027-02-04", "2027-03-04"]);
+  assert.equal(craftBind("p", [[1545779598, 1], [-1211166256, 40]]), 'bind p "craft.add 1545779598 1;craft.add -1211166256 40"');
+});
+
+test("crossbreeding follows the gene weights", () => {
+  // Two good neighbours (1.2) beat any own gene; one (0.6) only ties a good gene, which stays.
+  assert.deepEqual(crossbreed("XXXXXX", ["GGGYYY", "GGGYYY"]), [["GGGYYY", 1]]);
+  assert.deepEqual(crossbreed("HHHHHH", ["GGGYYY"]), [["HHHHHH", 1]]);
+  // A bad gene (1.0) is only outweighed by two good ones, and a tie between winners is random.
+  assert.deepEqual(crossbreed("WHHHHH", ["GHHHHH"]), [["WHHHHH", 1]]);
+  assert.deepEqual(crossbreed("HHHHHH", ["GHHHHH", "YHHHHH"]), [["HHHHHH", 1]]);
+  assert.deepEqual(crossbreed("HHHHHH", ["WHHHHH", "XHHHHH"]).map(([genes, chance]) => [genes[0], chance]), [["W", 0.5], ["X", 0.5]]);
+});
+
+test("the breeding planner finds a layout that reaches the goal", () => {
+  const goal = { G: 3, Y: 3 };
+  // Neither donor alone changes the first two genes, together they outweigh the third.
+  const best = planBreeding(["GGHYYY", "HHGYYY", "YYGYYY"], goal);
+  assert.equal(best.chance, 1);
+  assert.deepEqual(best.outcomes, [["GGGYYY", 1]]);
+  assert.deepEqual(crossbreed(best.centre, best.around), best.outcomes);
+  // Bad genes outweigh good ones, so there is nothing to gain here.
+  assert.equal(planBreeding(["GGGXXX", "XXXYYY"], goal), null);
+  assert.equal(planBreeding(["GGGYYY", "XXXXXX"], goal), null);
 });
