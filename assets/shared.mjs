@@ -483,3 +483,29 @@ export function planBreeding(plants, goal) {
   choose(0);
   return found && { ...found, chance: best.chance, expected: best.expected, outcomes: crossbreed(found.centre, found.around) };
 }
+
+/**
+ * The tech tree nodes a player with nothing unlocked has to buy to get node `id`, itself included.
+ * As the game does it: where several branches lead to a node, the one with the fewest items is taken.
+ */
+export function unlockPath(nodes, id) {
+  const byId = new Map(nodes.map((node) => [node.Id, node])), found = new Map();
+  const bought = (list) => list.filter((node) => node.Item && !node.Free);
+  const path = (at) => {
+    const node = byId.get(at);
+    if (!node) return [];
+    if (found.has(at)) return found.get(at);
+    const list = [node];
+    found.set(at, list);
+    if (node.Group !== "Entry") {
+      let best = null;
+      for (const input of node.Inputs) {
+        const way = path(input);
+        if (!best || bought(way).length < bought(best).length) best = way;
+      }
+      list.push(...(best ?? []));
+    }
+    return list;
+  };
+  return [...path(id)].reverse();
+}

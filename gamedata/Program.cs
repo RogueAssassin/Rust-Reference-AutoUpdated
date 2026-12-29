@@ -20,6 +20,7 @@ var raid = Raid.Read(game, paths, items);
 var arsenal = Extras.Arsenal(game, paths, items);
 var industry = Extras.Industry(game, paths, items);
 var shops = Extras.Shops(game, paths, items);
+var techtree = TechTrees.Read(game, paths, items);
 
 Directory.CreateDirectory(output);
 Save("items", items.All, items.All.Count);
@@ -36,6 +37,7 @@ Save("raid", raid, raid.Count);
 Save("arsenal", arsenal, arsenal.Count);
 Save("industry", industry, industry.Count);
 Save("shops", new { machines = shops }, shops.Count);
+Save("techtree", new { trees = techtree }, techtree.Count);
 return 0;
 
 void Save(string name, object value, int count)

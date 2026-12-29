@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { diffDataset, imageUrl, isWipeDay, nextWipe, wipeTime, rawCost, recycleOutput, raidHits, RAID_TOOLS, compatibleAmmo, weaponStats, upkeepShare, upkeepBrackets, upkeepGroup, smelt, canCook, shopList, wipeDates, craftBind, crossbreed, geneScore, planBreeding } from "../assets/shared.mjs";
+import { diffDataset, imageUrl, isWipeDay, nextWipe, wipeTime, rawCost, recycleOutput, raidHits, RAID_TOOLS, compatibleAmmo, weaponStats, upkeepShare, upkeepBrackets, upkeepGroup, smelt, canCook, shopList, wipeDates, craftBind, crossbreed, geneScore, planBreeding, unlockPath } from "../assets/shared.mjs";
 import { itemPages } from "../scripts/pages.mjs";
 import { dropOldBranches, pendingBranches, tidyGameFolder } from "../scripts/gamefiles.mjs";
 
@@ -168,4 +168,17 @@ test("the breeding planner finds a layout that reaches the goal", () => {
   // Bad genes outweigh good ones, so there is nothing to gain here.
   assert.equal(planBreeding(["GGGXXX", "XXXYYY"], goal), null);
   assert.equal(planBreeding(["GGGYYY", "XXXXXX"], goal), null);
+});
+
+test("the tech tree unlock path takes the shortest branch", () => {
+  const node = (Id, Item, Inputs, more = {}) => ({ Id, Item, Inputs, ...more });
+  const nodes = [node(1, null, [], { Group: "Entry" }), node(2, "a", [1]), node(3, "b", [2]), node(4, "c", [1]), node(5, "d", [3, 4])];
+  assert.deepEqual(unlockPath(nodes, 5).map((n) => n.Id), [1, 4, 5]);
+  assert.deepEqual(unlockPath(nodes, 3).map((n) => n.Id), [1, 2, 3]);
+});
+
+test("every tech tree item has a path from the start", () => {
+  const { trees } = JSON.parse(readFileSync(new URL("../data/atlas/techtree.json", import.meta.url), "utf8"));
+  assert.equal(trees.length, 3);
+  for (const tree of trees) for (const node of tree.Nodes) assert.equal(unlockPath(tree.Nodes, node.Id)[0].Group, "Entry", `${tree.Level}: ${node.Item}`);
 });
