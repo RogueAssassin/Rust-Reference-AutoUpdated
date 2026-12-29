@@ -49,7 +49,13 @@ export async function renderElectricity() {
   const page = $("#app .page");
   page.addEventListener("click", (event) => {
     const button = event.target.closest("button");
-    if (button?.dataset.drop) { build.delete(button.dataset.drop); list(); }
+    if (button?.dataset.drop) {
+      const at = [...page.querySelectorAll("[data-drop]")].indexOf(button);
+      build.delete(button.dataset.drop);
+      list();
+      const left = page.querySelectorAll("[data-drop]");
+      (left[Math.min(at, left.length - 1)] ?? $("#power-add")).focus(); // the button pressed is gone
+    }
   });
   page.addEventListener("change", (event) => {
     const { target } = event;

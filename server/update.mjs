@@ -25,6 +25,8 @@ const APP = join(dirname(fileURLToPath(import.meta.url)), "..");
 if (!process.env.SITE_DIR) throw new Error("Set SITE_DIR to the site's folder, such as /var/www/rust.example.com");
 const STATE = resolve(process.env.SITE_DIR);
 const PICTURES_PER_RUN = Number(process.env.PICTURES_PER_RUN) || Infinity;
+// With thousands of skins, a run saves its pictures well before the service's time limit, even from a slow host.
+const SKIN_RUN = 1000;
 const TOOLS = process.env.GAME_TOOLS && resolve(process.env.GAME_TOOLS); // made by gamedata/build.sh
 const INBOX = process.env.PICTURES_INBOX && resolve(process.env.PICTURES_INBOX); // filled by scripts/client-pictures.mjs --send
 const HOUR = 3_600_000;
@@ -102,6 +104,8 @@ if (!existsSync(DATA)) {
   cpSync(join(APP, "data"), seed, { recursive: true }); // a half-made copy never gets the real name
   renameSync(seed, DATA);
 }
+// A data file added by newer code, until this server has read its own.
+cpSync(join(APP, "data/atlas"), join(DATA, "atlas"), { recursive: true, force: false });
 const statePath = join(STATE, "state.json"), indexPath = join(STATE, "pictures.json"), versionsPath = join(DATA, "versions.json");
 const state = readJson(statePath, { build: 224 }); // carries on from the last GitHub Pages build
 const code = codeVersion();
@@ -114,7 +118,7 @@ if (INBOX && existsSync(INBOX)) for (const file of readdirSync(INBOX).sort()) {
   if (file.endsWith(".webp") && SAFE_NAME.test(name) && info.isFile() && info.size && info.size <= MAX_BYTES && now - info.mtimeMs > 10_000) inbox[name] = `${Math.round(info.mtimeMs)} ${info.size}`;
 }
 // Steam's skins, for a server with a Web API key: looked at once a day.
-const skinsDue = Boolean(process.env.STEAM_API_KEY) && !(now - Date.parse(state.skinsAt ?? 0) < 24 * HOUR);
+const skinsDue = Boolean(process.env.STEAM_API_KEY) && (Boolean(process.env.FORCE) || !(now - Date.parse(state.skinsAt ?? 0) < 24 * HOUR));
 const received = createHash("sha256").update(JSON.stringify(inbox)).digest("hex").slice(0, 16);
 
 /** Posts what is new on the published site to Discord, when NEWS_WEBHOOK is set. It never fails an update. */
@@ -225,8 +229,13 @@ writeJson(join(WORK, "data/versions.json"), versions);
 let skinsAt = state.skinsAt;
 const skinsPath = join(WORK, "data/atlas/skins.json");
 if (!quick && skinsDue) {
-  try { writeJson(skinsPath, await fetchSkins(process.env.STEAM_API_KEY)); } catch (error) { console.warn(`Skins: ${error.message}`); } // the last good list stays
-  skinsAt = new Date().toISOString(); // a failure waits a day too
+  try {
+    writeJson(skinsPath, await fetchSkins(process.env.STEAM_API_KEY));
+    skinsAt = new Date().toISOString();
+  } catch (error) {
+    console.warn(`Skins: ${error.message}`); // the last good list stays
+    skinsAt = new Date(Date.now() - 23 * HOUR).toISOString(); // tried again in an hour
+  }
 }
 
 // 3. Pictures. Visitors only ever load them from this server: one that fails keeps its previous copy,
@@ -245,9 +254,10 @@ const upcoming = readJson(join(WORK, "data/atlas/branches.json"), { branches: []
 const fromGame = gamePictures(GAME); // the newest there are; the hosts fill in for a server without a sign-in
 const wanted = new Map([...new Set([...items, ...upcoming])].map((name) => [name, fromGame.get(name) ?? imageUrl(name, images)]).filter(([, url]) => url));
 // After the items: a first run with thousands of skins should not hold those back.
-for (const skin of readJson(skinsPath, [])) wanted.set(`skin-${skin.id}`, skin.icon);
+const skins = readJson(skinsPath, []);
+for (const skin of skins) wanted.set(`skin-${skin.id}`, skin.icon);
 const index = readJson(indexPath, {});
-const pictures = await syncPictures({ dir: PICTURES, wanted, index, limit: PICTURES_PER_RUN, root: WORK });
+const pictures = await syncPictures({ dir: PICTURES, wanted, index, limit: skins.length ? Math.min(PICTURES_PER_RUN, SKIN_RUN) : PICTURES_PER_RUN, root: WORK });
 for (const name of Object.keys(index)) if (!wanted.has(name)) delete index[name];
 writeJson(indexPath, index);
 console.log(`Pictures: ${pictures.added} new, ${pictures.failed} failed, ${pictures.waiting} left for the next run.`);

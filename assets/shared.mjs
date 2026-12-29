@@ -525,7 +525,7 @@ export function cameraGroups(cameras, monuments) {
     if (!groups.has(place)) groups.set(place, new Set());
     groups.get(place).add(Code);
   }
-  return [...groups].map(([place, codes]) => ({ place, codes: [...codes].sort() })).sort((a, b) => a.place.localeCompare(b.place));
+  return [...groups].map(([place, codes]) => ({ place, codes: [...codes].sort((a, b) => a.localeCompare(b, "en", { numeric: true })) })).sort((a, b) => a.place.localeCompare(b.place));
 }
 
 /**

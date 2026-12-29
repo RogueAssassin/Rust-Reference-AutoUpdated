@@ -24,10 +24,11 @@ export async function renderGenetics() {
       <label class="field"><span>Goal</span><select id="plant-goal">${GOALS.map(([label], i) => `<option value="${i}">${esc(label)}</option>`).join("")}</select></label>
       <div class="actions"><button class="action primary">Add</button><button type="button" class="action" data-empty>Clear all</button></div></form>
       <p id="plant-error" class="note" role="alert"></p><div id="plant-list" class="actions"></div>`)}
+    <div id="plant-plan" aria-live="polite"></div>
     ${panel("From a screenshot", `<p class="note">Choose or paste (Ctrl+V) a screenshot that shows a plant's genes. It is read here in your browser and is not sent anywhere. Check the letters before adding them.</p>
       <div class="fields"><label class="field"><span>Screenshot</span><input id="plant-shot" type="file" accept="image/png,image/jpeg,image/webp"></label></div>
       <p id="plant-scan" class="note" role="status"></p>`)}
-    <div id="plant-plan" aria-live="polite"></div></div>`);
+    </div>`);
 
   const plan = () => {
     const wanted = GOALS[goal][1], out = $("#plant-plan");
@@ -70,7 +71,10 @@ export async function renderGenetics() {
     else if (button?.hasAttribute("data-empty")) plants = [];
     else return;
     $("#plant-error").textContent = "";
+    const at = button.dataset.drop;
     list();
+    // The chip pressed is gone, so the keyboard moves to the next one.
+    if (at !== undefined) (page.querySelectorAll("[data-drop]")[Math.min(at, plants.length - 1)] ?? $("#plant-new")).focus();
   });
   // Only fills in the box above: the person checks the letters and presses Add.
   const scan = async (file) => {
