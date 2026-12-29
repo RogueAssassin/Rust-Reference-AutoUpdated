@@ -21,6 +21,16 @@ var arsenal = Extras.Arsenal(game, paths, items);
 var industry = Extras.Industry(game, paths, items);
 var shops = Extras.Shops(game, paths, items);
 var techtree = TechTrees.Read(game, paths, items);
+// Extra pages only: a build laid out differently leaves one out instead of stopping the whole read.
+T Optional<T>(string name, Func<T> read) where T : new()
+{
+    try { return read(); }
+    catch (Exception error) { Console.Error.WriteLine($"{name} could not be read from this build and is left out: {error.Message}"); return new(); }
+}
+var vehicles = Optional("Vehicles", () => World.Vehicles(game, paths, items));
+var cameras = Optional("Camera codes", () => World.Cameras(game));
+var power = Optional("Electricity", () => World.Power(paths, items, game, code));
+var recipes = Optional("Recipes", () => World.Recipes(game, paths, items));
 
 Directory.CreateDirectory(output);
 Save("items", items.All, items.All.Count);
@@ -38,6 +48,10 @@ Save("arsenal", arsenal, arsenal.Count);
 Save("industry", industry, industry.Count);
 Save("shops", new { machines = shops }, shops.Count);
 Save("techtree", new { trees = techtree }, techtree.Count);
+Save("vehicles", vehicles, vehicles.Count);
+Save("cameras", cameras, cameras.Count);
+Save("power", power, power.Count);
+Save("recipes", recipes, recipes.Count);
 return 0;
 
 void Save(string name, object value, int count)

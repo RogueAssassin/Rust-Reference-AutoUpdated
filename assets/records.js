@@ -1,4 +1,5 @@
-import { categoryName, rarityName, imageUrl, itemSlug } from "./shared.mjs";
+import { boostText, categoryName, rarityName, imageUrl, itemSlug } from "./shared.mjs";
+import { gallery, skinsOf, steamSkins } from "./skins.js";
 import { $, atlas, core, esc, firstSeen, images, keyOf, link, load, lookup, num, timeline } from "./data.js";
 import { VIEWS, folderOf, isNew, isUpdated, lootName, special } from "./datasets.js";
 import { SITE, describe, lastList, search, state } from "./state.js";
@@ -61,6 +62,8 @@ export function selectSubtab(button, focus = false) {
 const PROTECTION = [[9, "Projectile"], [10, "Melee"], [14, "Bite"], [17, "Radiation"], [18, "Cold"], [16, "Explosion"], [21, "Arrow"], [20, "Electric shock"], [12, "Fall"]];
 const EFFECTS = ["Calories", "Hydration", "Heart rate", "Poison", "Radiation", "Bleeding", "Health", "Health over time"];
 const signed = (n) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${num(Math.abs(n))}`;
+/** [what, how much] for each thing eating, drinking or using an item does. */
+export const effectRows = (effects) => effects.map((e) => [EFFECTS[e.type] ?? `Effect ${e.type}`, `${signed(e.amount)}${e.time ? ` over ${duration(e.time)}` : ""}`]);
 const meter = (share) => `<span class="meter" aria-hidden="true"><i style="width:${Math.max(1, Math.min(100, share * 100)).toFixed(1)}%"></i></span>`;
 
 function statPanels(stats) {
@@ -69,7 +72,8 @@ function statPanels(stats) {
   const guard = protection ? PROTECTION.filter(([i]) => protection[i]) : [];
   return [
     guard.length && panel("Protection", `<div class="bars">${guard.map(([i, label]) => `<div><span>${label}</span>${meter(protection[i])}<b>${Math.round(protection[i] * 100)}%</b></div>`).join("")}</div>`),
-    effects?.length && panel("When used", kv(effects.map((e) => [EFFECTS[e.type] ?? `Effect ${e.type}`, text(`${signed(e.amount)}${e.time ? ` over ${duration(e.time)}` : ""}`)]))),
+    effects?.length && panel("When used", kv(effectRows(effects).map(([label, value]) => [label, text(value)]))),
+    stats.modifiers?.length && panel("Boosts", `<ul class="boosts">${stats.modifiers.map((m) => `<li>${esc(boostText(m, duration))}</li>`).join("")}</ul>`),
     condition && panel("Durability", kv([
       ["Maximum", num(condition.max)],
       ["Repairable", yesNo(condition.repairable)],
@@ -132,11 +136,12 @@ const seenRow = (dataset, record) => {
 };
 export const freshPill = (dataset, record) => (isNew(dataset, record) ? ["New", "new"] : isUpdated(dataset, record) ? ["Updated", "info"] : null);
 
+let steam = []; // Steam's skins, on a server that downloads them
 function itemDetail(item, tab, stats, loot) {
   const short = item.ShortName;
   const bp = lookup.blueprints.get(short);
   const usedIn = lookup.usedIn.get(short) ?? [];
-  const skins = lookup.skins.get(short) ?? [];
+  const looks = skinsOf(short, steam);
   const url = imageUrl(short, images);
   const mods = item.ItemMods ?? [];
   const behaviour = [
@@ -196,7 +201,7 @@ function itemDetail(item, tab, stats, loot) {
       foundIn.length && ["found", `Found in ${foundIn.length}`, panel("Containers that can drop this", LOOT_NOTE + `<div class="drops">${foundIn.map(({ table, drop }) =>
         dropRow(link("loot", table.id), "", esc(lootName(table)), `${table.name} · ${folderOf(table.path)}`, drop, drop.blueprint ? " blueprint" : "")).join("")}</div>`)],
       usedIn.length && ["used", `Used to craft ${usedIn.length}`, panel(`Items made with ${item.DisplayName || short}`, chipGrid(usedIn))],
-      skins.length && ["skins", `Skins ${skins.length}`, panel("Skins", chipGrid(skins))],
+      looks.length && ["skins", `Skins ${looks.length}`, panel("Skins", gallery(short, looks))],
       ["json", "JSON", rawPanel(item, [["items.json", "data/current/items.json"], ["API record", `api/v1/items/${encodeURIComponent(short)}.json`]])],
     ].filter(Boolean),
   });
@@ -262,7 +267,7 @@ export async function renderRecord() {
   // Data that is already here shows at once, without a flash of "Loading…".
   const waiting = setTimeout(() => { if (state.tab === tab && state.key === key) show(`${crumbs(tab, key)}<p class="loading" role="status">Loading…</p>`, true); }, 120);
   const hasStats = tab === "items" || tab === "blueprints", hasLoot = hasStats || tab === "entities" || tab === "prefabs";
-  const [records, , stats, loot, recyclers, raid, arsenal, shops] = await Promise.all([load(tab), core, hasStats ? atlas("stats", {}) : {}, hasLoot ? load("loot").catch(() => []) : [], hasStats ? atlas("recyclers", {}) : {}, hasStats ? atlas("raid", {}) : {}, hasStats ? atlas("arsenal", {}) : {}, hasStats ? atlas("shops", []) : []]).finally(() => clearTimeout(waiting));
+  const [records, , stats, loot, recyclers, raid, arsenal, shops, skins] = await Promise.all([load(tab), core, hasStats ? atlas("stats", {}) : {}, hasLoot ? load("loot").catch(() => []) : [], hasStats ? atlas("recyclers", {}) : {}, hasStats ? atlas("raid", {}) : {}, hasStats ? atlas("arsenal", {}) : {}, hasStats ? atlas("shops", []) : [], hasStats ? steamSkins() : []]).finally(() => clearTimeout(waiting));
   lookup.recyclers = recyclers;
   lookup.raid = raid;
   lookup.arsenal = arsenal;
@@ -284,6 +289,7 @@ export async function renderRecord() {
     return;
   }
   describe(tab, [record]);
+  steam = skins;
   show(tab === "items" ? itemDetail(record, tab, stats[key], loot)
     : tab === "blueprints" ? itemDetail(lookup.items.get(key) ?? record.Item, tab, stats[key], loot)
     : tab === "loot" ? lootDetail(record)

@@ -78,6 +78,8 @@ A failed run then posts one message, and at most one every six hours while it ke
 
 **Post news to Discord.** Make a second webhook, in the channel your players read, and add it to the settings file as `NEWS_WEBHOOK=ADDRESS`. The next update (`sudo systemctl start rust-reference`) posts a first message to show it works. After that it posts only when there is a new live Rust build, a new Oxide or Carbon release, new items, or items first seen on a test branch, plus one countdown line a day for the ten days before each forced wipe and one when it starts.
 
+**Show Steam's skins.** The game's files hold no names or pictures for the skins sold on Steam. Make a Web API key at <https://steamcommunity.com/dev/apikey> and add it to the settings file as `STEAM_API_KEY=KEY`. An update then fetches the skin list once a day and copies the pictures to this server; the first run fetches several thousand, so `PICTURES_PER_RUN` spreads them over several runs if you set it. Keep the key private. Without it the Skins page shows the variants that are items of their own.
+
 **Upgrade the code** to the newest version on `main`, keeping data, settings and the nginx site. The server never does this by itself.
 
 ```bash

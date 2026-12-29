@@ -498,3 +498,14 @@ footer .build { margin-left: auto; font-variant-numeric: tabular-nums; }
 .node.on { border-color: var(--accent); }
 .node[aria-pressed="true"] { background: var(--accent); }
 .node.start { color: var(--muted); font-size: var(--fs-xs); cursor: default; }
+
+/* ---------- recipes and skins ---------- */
+.recipes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 12px; align-items: start; }
+.recipe h2 a { display: flex; align-items: center; gap: 8px; }
+.boosts { margin: 8px 0 0; padding-left: 18px; }
+.gallery { display: grid; gap: 12px; }
+.preview { margin: 0; display: grid; justify-items: center; gap: 8px; text-align: center; }
+.preview img { width: min(100%, 320px); aspect-ratio: 1; object-fit: contain; }
+.swatches { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+.swatch { padding: 4px; min-width: 56px; min-height: 56px; display: grid; place-items: center; background: none; border: 1px solid transparent; border-radius: 8px; cursor: pointer; color: inherit; }
+.swatch[aria-pressed="true"] { border-color: currentColor; }

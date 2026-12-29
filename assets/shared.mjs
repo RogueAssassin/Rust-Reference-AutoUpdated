@@ -509,3 +509,61 @@ export function unlockPath(nodes, id) {
   };
   return [...path(id)].reverse();
 }
+
+/** A name as it appears in an address: "Solo submarine" -> "solo-submarine". */
+export const slug = (name) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+
+/** Camera codes by the place they are in, named as on the Monuments page. Repeated codes are listed once. */
+export function cameraGroups(cameras, monuments) {
+  const names = new Map(monuments.map((m) => [m.prefab, m.name]));
+  const groups = new Map();
+  for (const { Place, Code } of cameras) {
+    const file = Place.split("/").at(-1).replace(".prefab", "");
+    const place = names.get(file)
+      ?? (Place.includes("/underwater-lab") ? "Underwater labs" : Place.includes("/desertbasedwelling/") ? "Desert base dwellings"
+        : file[0].toUpperCase() + file.slice(1).replaceAll("_", " "));
+    if (!groups.has(place)) groups.set(place, new Set());
+    groups.get(place).add(Code);
+  }
+  return [...groups].map(([place, codes]) => ({ place, codes: [...codes].sort() })).sort((a, b) => a.place.localeCompare(b.place));
+}
+
+/**
+ * What a circuit of [item, count] pairs needs, from data/atlas/power.json: the load in rW, how many of
+ * each generator cover it at their best, and how long one full battery of each kind runs it.
+ */
+export function powerPlan(build, { used, sources, batteries }) {
+  const load = build.reduce((sum, [name, count]) => sum + (used[name] ?? 0) * count, 0);
+  return {
+    load,
+    sources: Object.entries(sources).map(([name, { Output, Fuel }]) => {
+      const count = Math.ceil(load / Output);
+      return { name, output: Output, count, fuelPerHour: Fuel ? Math.round((Fuel * 3600 * load) / Output) : 0 };
+    }),
+    // The game stores a battery's charge in watt seconds and shows watt minutes.
+    batteries: Object.entries(batteries).map(([name, { Output, Capacity }]) => ({
+      name, output: Output, capacity: Capacity / 60, enough: load <= Output, minutes: load ? Capacity / 60 / load : 0,
+    })).sort((a, b) => a.capacity - b.capacity),
+  };
+}
+
+/** A tea or pie boost in words, such as "Radiation resistance +15% for 30m 0s". */
+export function boostText({ type, value, duration }, time = (s) => `${s}s`) {
+  const words = String(type ?? "Boost").replace(/_/g, " ").replace(/(?<=[a-z])(?=[A-Z])/g, " ").toLowerCase();
+  const share = Math.round(value * 1000) / 10;
+  return `${words[0].toUpperCase()}${words.slice(1)} ${share > 0 ? "+" : ""}${share}%${duration ? ` for ${time(duration)}` : ""}`;
+}
+
+/** The same recipe at two tables is one recipe with both in `Stations`; an ingredient in several slots is added up. */
+export function mergeRecipes(recipes) {
+  const merged = new Map();
+  for (const { Station, ...found } of recipes) {
+    const amounts = new Map();
+    for (const { Item, Amount } of found.Ingredients) amounts.set(Item, (amounts.get(Item) ?? 0) + Amount);
+    const recipe = { ...found, Ingredients: [...amounts].map(([Item, Amount]) => ({ Item, Amount })) };
+    const key = JSON.stringify(recipe);
+    if (!merged.has(key)) merged.set(key, { ...recipe, Stations: [] });
+    merged.get(key).Stations.push(Station);
+  }
+  return [...merged.values()];
+}

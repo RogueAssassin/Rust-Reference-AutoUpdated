@@ -1,4 +1,5 @@
 import { GENES, PLAN_LIMIT, geneScore, isPlant, planBreeding } from "./shared.mjs";
+import { readGenes } from "./genescan.mjs";
 import { $, esc } from "./data.js";
 import { state } from "./state.js";
 import { panel, percent } from "./markup.js";
@@ -8,6 +9,7 @@ import { show } from "./app.js";
 
 const GOALS = [["3 Growth, 3 Yield", { G: 3, Y: 3 }], ["4 Yield, 2 Growth", { Y: 4, G: 2 }], ["4 Growth, 2 Yield", { G: 4, Y: 2 }], ["6 Yield", { Y: 6 }], ["6 Growth", { G: 6 }], ["3 Yield, 2 Growth, 1 Hardiness", { Y: 3, G: 2, H: 1 }], ["2 Yield, 2 Growth, 2 Hardiness", { Y: 2, G: 2, H: 2 }]];
 const STORE = "plants";
+const MAX_SHOT = 25 * 1024 * 1024;
 const stored = () => { try { return JSON.parse(localStorage.getItem(STORE)).filter(isPlant); } catch { return []; } };
 const save = (plants) => { try { localStorage.setItem(STORE, JSON.stringify(plants)); } catch { /* private window: the list lasts until the page closes */ } };
 
@@ -22,6 +24,9 @@ export async function renderGenetics() {
       <label class="field"><span>Goal</span><select id="plant-goal">${GOALS.map(([label], i) => `<option value="${i}">${esc(label)}</option>`).join("")}</select></label>
       <div class="actions"><button class="action primary">Add</button><button type="button" class="action" data-empty>Clear all</button></div></form>
       <p id="plant-error" class="note" role="alert"></p><div id="plant-list" class="actions"></div>`)}
+    ${panel("From a screenshot", `<p class="note">Choose or paste (Ctrl+V) a screenshot that shows a plant's genes. It is read here in your browser and is not sent anywhere. Check the letters before adding them.</p>
+      <div class="fields"><label class="field"><span>Screenshot</span><input id="plant-shot" type="file" accept="image/png,image/jpeg,image/webp"></label></div>
+      <p id="plant-scan" class="note" role="status"></p>`)}
     <div id="plant-plan" aria-live="polite"></div></div>`);
 
   const plan = () => {
@@ -67,5 +72,37 @@ export async function renderGenetics() {
     $("#plant-error").textContent = "";
     list();
   });
+  // Only fills in the box above: the person checks the letters and presses Add.
+  const scan = async (file) => {
+    const status = $("#plant-scan");
+    if (!file?.type.startsWith("image/")) return;
+    if (file.size > MAX_SHOT) { status.textContent = "That file is too large for a screenshot."; return; }
+    status.textContent = "Reading…";
+    try {
+      const picture = await createImageBitmap(file);
+      const scale = Math.min(1, 2560 / picture.width, 2560 / picture.height);
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(picture.width * scale);
+      canvas.height = Math.round(picture.height * scale);
+      const context = canvas.getContext("2d", { willReadFrequently: true });
+      context.drawImage(picture, 0, 0, canvas.width, canvas.height);
+      picture.close();
+      const found = [...new Set(readGenes(context.getImageData(0, 0, canvas.width, canvas.height)))];
+      if (!status.isConnected) return;
+      $("#plant-new").value = found.join(" ");
+      status.textContent = !found.length ? "No row of six genes found. Crop the screenshot closer to them, or type them in."
+        : `Read ${found.join(", ")}. Check it against your screenshot, then press Add.${found.some((f) => f.includes("?")) ? " Replace each ? with the right letter." : ""}`;
+    } catch {
+      status.textContent = "That image could not be read.";
+    }
+  };
+  $("#plant-shot").addEventListener("change", (event) => { scan(event.target.files[0]); event.target.value = ""; });
+  // Listens only while this page is shown.
+  const paste = (event) => {
+    if (!page.isConnected) { document.removeEventListener("paste", paste); return; }
+    const file = [...(event.clipboardData?.files ?? [])].find((f) => f.type.startsWith("image/"));
+    if (file) { event.preventDefault(); scan(file); }
+  };
+  document.addEventListener("paste", paste);
   list();
 }

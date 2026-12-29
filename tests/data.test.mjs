@@ -3,7 +3,9 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { diffDataset, imageUrl, isWipeDay, nextWipe, wipeTime, rawCost, recycleOutput, raidHits, RAID_TOOLS, compatibleAmmo, weaponStats, upkeepShare, upkeepBrackets, upkeepGroup, smelt, canCook, shopList, wipeDates, craftBind, crossbreed, geneScore, planBreeding, unlockPath } from "../assets/shared.mjs";
+import { diffDataset, imageUrl, isWipeDay, nextWipe, wipeTime, rawCost, recycleOutput, raidHits, RAID_TOOLS, compatibleAmmo, weaponStats, upkeepShare, upkeepBrackets, upkeepGroup, smelt, canCook, shopList, wipeDates, craftBind, crossbreed, geneScore, planBreeding, unlockPath, slug, cameraGroups, powerPlan, boostText, mergeRecipes } from "../assets/shared.mjs";
+import { readGenes } from "../assets/genescan.mjs";
+import { parseSkins, fetchSkins } from "../scripts/skins.mjs";
 import { itemPages } from "../scripts/pages.mjs";
 import { dropOldBranches, pendingBranches, tidyGameFolder } from "../scripts/gamefiles.mjs";
 
@@ -181,4 +183,53 @@ test("every tech tree item has a path from the start", () => {
   const { trees } = JSON.parse(readFileSync(new URL("../data/atlas/techtree.json", import.meta.url), "utf8"));
   assert.equal(trees.length, 3);
   for (const tree of trees) for (const node of tree.Nodes) assert.equal(unlockPath(tree.Nodes, node.Id)[0].Group, "Entry", `${tree.Level}: ${node.Item}`);
+});
+
+test("camera codes are grouped under monument names", () => {
+  const place = (file) => `assets/bundled/prefabs/autospawn/${file}.prefab`;
+  const cameras = [{ Place: place("monument/small/sphere_tank"), Code: "DOME1" }, { Place: place("underwater-lab-base/a"), Code: "LAB#ID" }, { Place: place("underwater-lab-segment/b"), Code: "LAB#ID" }];
+  assert.deepEqual(cameraGroups(cameras, [{ prefab: "sphere_tank", name: "Dome" }]), [{ place: "Dome", codes: ["DOME1"] }, { place: "Underwater labs", codes: ["LAB#ID"] }]);
+  assert.equal(slug("Motorbike with sidecar"), "motorbike-with-sidecar");
+});
+
+test("power load, generators and battery time", () => {
+  const data = { used: { turret: 10, sam: 25 }, sources: { solar: { Output: 20 }, gen: { Output: 40, Fuel: 0.07 } }, batteries: { big: { Output: 100, Capacity: 540000 }, small: { Output: 15, Capacity: 24000 } } };
+  const plan = powerPlan([["turret", 2], ["sam", 1]], data);
+  assert.equal(plan.load, 45);
+  assert.deepEqual(plan.sources.map((s) => s.count), [3, 2]);
+  assert.equal(plan.sources[1].fuelPerHour, 284);
+  assert.deepEqual(plan.batteries.map((b) => [b.name, b.enough, b.minutes]), [["small", false, 400 / 45], ["big", true, 200]]);
+});
+
+test("boosts read as words and shared recipes are listed once", () => {
+  assert.equal(boostText({ type: "Radiation_Resistance", value: 0.15, duration: 60 }), "Radiation resistance +15% for 60s");
+  const recipe = { Item: "tea", Amount: 1, Ingredients: [] };
+  assert.deepEqual(mergeRecipes([{ Station: "a", ...recipe }, { Station: "b", ...recipe }]), [{ ...recipe, Stations: ["a", "b"] }]);
+  const slots = [{ Item: "leaf", Amount: 1 }, { Item: "leaf", Amount: 1 }];
+  assert.deepEqual(mergeRecipes([{ Station: "a", ...recipe, Ingredients: slots }])[0].Ingredients, [{ Item: "leaf", Amount: 2 }]);
+});
+
+test("genes are read from the badges in an image", () => {
+  const shapes = { G: [".###.", "#...#", "#....", "#.###", "#...#", "#...#", ".###."], Y: ["#...#", "#...#", ".#.#.", "..#..", "..#..", "..#..", "..#.."], H: ["#...#", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"], W: ["#...#", "#...#", "#...#", "#.#.#", "#.#.#", "##.##", "#...#"], X: ["#...#", "#...#", ".#.#.", "..#..", ".#.#.", "#...#", "#...#"] };
+  const width = 400, height = 80, data = new Uint8ClampedArray(width * height * 4).fill(30);
+  const paint = (x, y, [r, g, b]) => data.set([r, g, b, 255], (y * width + x) * 4);
+  [..."GYHWXG"].forEach((gene, i) => {
+    const cx = 40 + i * 60, cy = 40;
+    for (let y = -24; y <= 24; y++) for (let x = -24; x <= 24; x++) {
+      if (x * x + y * y > 576) continue;
+      const column = Math.floor((x + 10) / 4), row = Math.floor((y + 14) / 4);
+      paint(cx + x, cy + y, shapes[gene][row]?.[column] === "#" ? [255, 255, 255] : "WX".includes(gene) ? [168, 64, 47] : [95, 138, 42]);
+    }
+  });
+  assert.deepEqual(readGenes({ data, width, height }), ["GYHWXG"]);
+  assert.deepEqual(readGenes({ data: new Uint8ClampedArray(width * height * 4), width, height }), []);
+});
+
+test("Steam's skin list keeps only usable entries and never shows the key", async () => {
+  const good = { itemdefid: "10", itemshortname: "rifle.ak", name: "Red", icon_url: "https://files.facepunch.com/a.png" };
+  assert.deepEqual(parseSkins([good, { ...good, icon_url: "http://files.facepunch.com/a.png" }, { ...good, icon_url: "https://example.com/a.png" }, { ...good, itemshortname: "../x" }, {}]),
+    [{ id: 10, item: "rifle.ak", name: "Red", icon: "https://files.facepunch.com/a.png" }]);
+  const answer = (body) => ({ ok: true, text: async () => JSON.stringify(body) + "\0" });
+  assert.equal((await fetchSkins("secret", async (url) => answer(url.includes("Meta") ? { response: { digest: "d" } } : [good]))).length, 1);
+  await assert.rejects(fetchSkins("secret", async () => ({ ok: false, status: 403 })), (error) => !error.message.includes("secret") && /403/.test(error.message));
 });
