@@ -30,6 +30,34 @@ sealed class GameCode
         return name is null or "None" ? null : name;
     }
 
+    // ---------- electricity ----------
+
+    public bool IsA(string type, string parent)
+    {
+        for (var at = module.GetType(type); at is not null; at = at.BaseType is { } up ? module.GetType(up.FullName) : null)
+            if (at.Name == parent) return true;
+        return false;
+    }
+
+    /// <summary>
+    /// What a component draws: its ConsumptionAmount() returns either a fixed number or one of its own fields.
+    /// Null when that code does something else, such as depending on what the thing is doing.
+    /// </summary>
+    public (int Value, string? Field)? PowerUse(string type)
+    {
+        for (var at = module.GetType(type); at is not null; at = at.BaseType is { } up ? module.GetType(up.FullName) : null)
+        {
+            if (at.Methods.FirstOrDefault(m => m.Name == "ConsumptionAmount" && !m.HasParameters) is not { HasBody: true } method) continue;
+            var body = method.Body.Instructions.Where(i => i.OpCode.Code != Code.Nop).ToList();
+            if (body is [var number, { OpCode.Code: Code.Ret }] && Constant(number, out var fixedValue) && fixedValue is int n) return (n, null);
+            if (body is [{ OpCode.Code: Code.Ldarg_0 }, { OpCode.Code: Code.Ldfld, Operand: FieldReference field }, { OpCode.Code: Code.Ret }]) return (0, field.Name);
+            // One that only asks its parent class.
+            if (body is [{ OpCode.Code: Code.Ldarg_0 }, { OpCode.Code: Code.Call, Operand: MethodReference { Name: "ConsumptionAmount" } }, { OpCode.Code: Code.Ret }]) continue;
+            return null;
+        }
+        return null;
+    }
+
     // ---------- research ----------
 
     /// <summary>

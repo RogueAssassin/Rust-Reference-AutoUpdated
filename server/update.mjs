@@ -17,6 +17,7 @@ import { imageUrl } from "../assets/shared.mjs";
 import { news } from "./news.mjs";
 import { dropOldBranches, pendingBranches, readBranch, tidyGameFolder } from "../scripts/gamefiles.mjs";
 import { downloadPictures, gamePictures, pendingPictures, steamAccount } from "../scripts/gamepictures.mjs";
+import { fetchSkins } from "../scripts/skins.mjs";
 import { fetchVersions } from "../scripts/versions.mjs";
 import { fileNames, MAX_BYTES, SAFE_NAME, syncPictures } from "./pictures.mjs";
 
@@ -112,6 +113,8 @@ if (INBOX && existsSync(INBOX)) for (const file of readdirSync(INBOX).sort()) {
   // A file that is still arriving gets its turn on the next run.
   if (file.endsWith(".webp") && SAFE_NAME.test(name) && info.isFile() && info.size && info.size <= MAX_BYTES && now - info.mtimeMs > 10_000) inbox[name] = `${Math.round(info.mtimeMs)} ${info.size}`;
 }
+// Steam's skins, for a server with a Web API key: looked at once a day.
+const skinsDue = Boolean(process.env.STEAM_API_KEY) && !(now - Date.parse(state.skinsAt ?? 0) < 24 * HOUR);
 const received = createHash("sha256").update(JSON.stringify(inbox)).digest("hex").slice(0, 16);
 
 /** Posts what is new on the published site to Discord, when NEWS_WEBHOOK is set. It never fails an update. */
@@ -147,6 +150,7 @@ const reasons = [
   received !== state.received && Object.keys(inbox).length && "pictures received",
   clientBuild && `pictures of game build ${clientBuild}`,
   state.waiting && `${state.waiting} pictures to fetch`,
+  !quick && skinsDue && "Steam skins to check",
 ].filter(Boolean);
 if (!reasons.length) {
   // The page shows when the last check was.
@@ -218,6 +222,12 @@ if ((problems.length || skipped) && !read && !fetched && reasons.length === 1 &&
   process.exit(1);
 }
 writeJson(join(WORK, "data/versions.json"), versions);
+let skinsAt = state.skinsAt;
+const skinsPath = join(WORK, "data/atlas/skins.json");
+if (!quick && skinsDue) {
+  try { writeJson(skinsPath, await fetchSkins(process.env.STEAM_API_KEY)); } catch (error) { console.warn(`Skins: ${error.message}`); } // the last good list stays
+  skinsAt = new Date().toISOString(); // a failure waits a day too
+}
 
 // 3. Pictures. Visitors only ever load them from this server: one that fails keeps its previous copy,
 // or shows the item's first letter until a later run gets it.
@@ -234,6 +244,8 @@ const items = readJson(join(WORK, "data/current/items.json"), []).map((item) => 
 const upcoming = readJson(join(WORK, "data/atlas/branches.json"), { branches: [] }).branches.flatMap((branch) => branch.changes.items.added.map((item) => item.key));
 const fromGame = gamePictures(GAME); // the newest there are; the hosts fill in for a server without a sign-in
 const wanted = new Map([...new Set([...items, ...upcoming])].map((name) => [name, fromGame.get(name) ?? imageUrl(name, images)]).filter(([, url]) => url));
+// After the items: a first run with thousands of skins should not hold those back.
+for (const skin of readJson(skinsPath, [])) wanted.set(`skin-${skin.id}`, skin.icon);
 const index = readJson(indexPath, {});
 const pictures = await syncPictures({ dir: PICTURES, wanted, index, limit: PICTURES_PER_RUN, root: WORK });
 for (const name of Object.keys(index)) if (!wanted.has(name)) delete index[name];
@@ -271,7 +283,7 @@ goLive(String(build));
 renameSync(DATA, replaced);
 renameSync(saved, DATA);
 remove(replaced);
-writeJson(statePath, { build, code, synced, received, waiting: pictures.waiting, published: new Date().toISOString() });
+writeJson(statePath, { build, code, synced, skinsAt, received, waiting: pictures.waiting, published: new Date().toISOString() });
 
 const old = readdirSync(RELEASES).map(Number).filter(Number.isInteger).sort((a, b) => b - a).slice(KEEP_RELEASES);
 for (const release of old) if (String(release) !== liveRelease()) remove(join(RELEASES, String(release)));

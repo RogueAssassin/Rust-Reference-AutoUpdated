@@ -9,6 +9,11 @@ import { renderCalculators } from "./calculators.js";
 import { renderBinds } from "./binds.js";
 import { renderGenetics } from "./genetics.js";
 import { renderTechTree } from "./techtree.js";
+import { renderVehicles } from "./vehicles.js";
+import { renderCctv } from "./cctv.js";
+import { renderElectricity } from "./electricity.js";
+import { renderRecipes } from "./recipes.js";
+import { renderSkins } from "./skins.js";
 import { renderRecord, selectSubtab } from "./records.js";
 import { addBatch, applyList, filterBar, nearEnd, renderList } from "./lists.js";
 import { SEARCHED, closeHits, dropSearch, moveHit, renderHits, renderHome } from "./home.js";
@@ -82,7 +87,7 @@ async function route() {
     else if (PAGES[tab]) {
       document.title = `${PAGES[tab]} · ${SITE}`;
       show(`<div class="page"><div class="page-head"><h1>${PAGES[tab]}</h1><p>Loading…</p></div></div>`, true);
-      await { raids: renderRaids, weapons: renderWeapons, shops: renderShops, calculators: renderCalculators, binds: renderBinds, genetics: renderGenetics, techtree: renderTechTree, changes: renderReleases, upcoming: renderUpcoming, versions: renderVersions, synclog: renderSyncLog, api: renderApi }[tab]();
+      await { raids: renderRaids, weapons: renderWeapons, shops: renderShops, calculators: renderCalculators, binds: renderBinds, genetics: renderGenetics, techtree: renderTechTree, vehicles: renderVehicles, cctv: renderCctv, electricity: renderElectricity, recipes: renderRecipes, skins: renderSkins, changes: renderReleases, upcoming: renderUpcoming, versions: renderVersions, synclog: renderSyncLog, api: renderApi }[tab]();
       if (state.tab === tab) $("#app").removeAttribute("aria-busy");
     } else await (key == null ? renderList() : renderRecord());
     if (state.tab === tab && state.key === key && !(VIEWS[tab] && key == null)) restorePage();
