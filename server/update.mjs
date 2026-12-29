@@ -47,7 +47,6 @@ const writeJson = (path, value) => {
   renameSync(`${path}.tmp`, path);
 };
 const remove = (path) => rmSync(path, { recursive: true, force: true });
-const GOOGLE = "google06435a96b1f8e68d.html"; // proves to Google Search Console who owns the site
 const run = (script, minutes, env = {}) =>
   execFileSync(process.execPath, [join(WORK, "scripts", script)], { cwd: WORK, stdio: "inherit", timeout: minutes * 60_000, env: { ...process.env, ...env } });
 
@@ -59,7 +58,7 @@ function codeVersion() {
       hash.update(file).update(readFileSync(join(APP, folder, file)));
     }
   }
-  for (const page of ["index.html", GOOGLE]) hash.update(readFileSync(join(APP, page)));
+  hash.update(readFileSync(join(APP, "index.html")));
   return hash.digest("hex");
 }
 
@@ -169,7 +168,7 @@ console.log(`Updating (${reasons.join("; ")}).`);
 const problems = [];
 const freshWork = () => {
   remove(WORK);
-  for (const path of ["index.html", GOOGLE, "assets", "scripts"]) cpSync(join(APP, path), join(WORK, path), { recursive: true });
+  for (const path of ["index.html", "assets", "scripts"]) cpSync(join(APP, path), join(WORK, path), { recursive: true });
   cpSync(DATA, join(WORK, "data"), { recursive: true });
 };
 freshWork();
