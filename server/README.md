@@ -53,6 +53,7 @@ The first run publishes the data that came with the code and fetches all item pi
 | `/var/www/DOMAIN/releases` | The last three builds |
 | `/var/www/DOMAIN/pictures` | Pictures as WebP, 512 px and 128 px |
 | `/var/www/DOMAIN/data` | Datasets and change history |
+| `/var/www/DOMAIN/backups` | A compressed copy of the data for each day something was published, the last 30 |
 | `/var/www/DOMAIN/steam` | The Steam sign-in, only when `steam-login` was used |
 | `/var/www/DOMAIN/game` | The Rust server files it reads, and what was read from each branch |
 | `/opt/rust-reference` | The code, Node.js and the game file tools with .NET |

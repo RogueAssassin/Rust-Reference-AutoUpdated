@@ -139,6 +139,29 @@ export function recycleOutput(bp, efficiency) {
 export const RAID_TOOLS = ["explosive.timed", "ammo.rocket.basic", "explosive.satchel", "grenade.beancan"];
 
 /**
+ * What a path of [{ target, amount }] takes: per explosive the total (null when it cannot do one of
+ * them), and the cheapest mix in sulfur, using the best explosive on each kind of target.
+ */
+export function raidPlan(path, explosives, sulfur) {
+  const tools = Object.keys(explosives);
+  const totals = Object.fromEntries(tools.map((tool) => [tool, { count: 0, sulfur: 0 }]));
+  const cheapest = { use: {}, sulfur: 0, missing: 0 };
+  for (const { target, amount } of path) {
+    let best = null;
+    for (const tool of tools) {
+      const hits = raidHits(target, explosives[tool]);
+      if (!hits) { totals[tool] = null; continue; }
+      if (totals[tool]) { totals[tool].count += hits * amount; totals[tool].sulfur += hits * amount * (sulfur[tool] ?? 0); }
+      if (sulfur[tool] && (!best || hits * sulfur[tool] < best.cost)) best = { tool, hits, cost: hits * sulfur[tool] };
+    }
+    if (!best) { cheapest.missing += amount; continue; }
+    cheapest.use[best.tool] = (cheapest.use[best.tool] ?? 0) + best.hits * amount;
+    cheapest.sulfur += best.cost * amount;
+  }
+  return { totals, cheapest };
+}
+
+/**
  * How many of one explosive destroy an undamaged target from full health, hitting it directly.
  * Damage and protection are listed by the game's damage type number; a protection of 1 stops that type.
  * Null when it does no damage.
@@ -584,7 +607,8 @@ function useful(plants, goal, count) {
  */
 export function planRoute(plants, goal, rounds = 5) {
   const held = [...new Set(plants.filter(isPlant))], needed = Object.values(goal).reduce((a, b) => a + b, 0);
-  const made = new Map();
+  const made = new Map(); // genes -> { centre, around, genes, needs: the crosses it takes, itself included }
+  const needs = (parents, genes) => new Set([...parents.flatMap((p) => [...(made.get(p)?.needs ?? [])]), genes]);
   let pool = useful(held, goal, ROUTE_POOL), best = null, bestScore = Math.max(0, ...held.map((p) => geneScore(p, goal)));
   for (let round = 0; round < rounds && bestScore < needed && pool.length > 1; round++) {
     const found = new Map(), around = [];
@@ -595,11 +619,21 @@ export function planRoute(plants, goal, rounds = 5) {
       }
       for (const centre of pool) {
         const genes = crossbreedInOrder(centre, around);
-        if (!found.has(genes) && !made.has(genes) && !held.includes(genes)) found.set(genes, { centre, around: [...around], genes });
+        if (made.has(genes) || held.includes(genes)) continue;
+        const known = found.get(genes);
+        // Of the ways to the same plant, the one that takes the fewest crosses.
+        if (known && known.needs.size <= 1) continue;
+        const takes = needs([centre, ...around], genes);
+        if (!known || takes.size < known.needs.size) found.set(genes, { centre, around: [...around], genes, needs: takes });
       }
     };
     for (let size = 1; size <= ROUTE_NEIGHBOURS; size++) grow(size);
-    for (const [genes, step] of found) if (geneScore(genes, goal) > bestScore) { best = genes; bestScore = geneScore(genes, goal); made.set(genes, step); }
+    let pick = null;
+    for (const step of found.values()) {
+      const score = geneScore(step.genes, goal);
+      if (score > bestScore || (pick && score === bestScore && step.needs.size < pick.needs.size)) { pick = step; bestScore = score; }
+    }
+    if (pick) { best = pick.genes; made.set(best, pick); }
     const next = useful([...pool, ...found.keys()], goal, ROUTE_POOL);
     for (const genes of next) if (found.has(genes)) made.set(genes, found.get(genes));
     pool = next;

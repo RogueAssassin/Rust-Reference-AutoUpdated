@@ -19,9 +19,10 @@ export async function renderVehicles() {
   if (state.key && vehicles.length) { show(message("Vehicle not found", `"${state.key}" is not in the vehicle list.`, '<a class="action" href="#vehicles">All vehicles</a>', 1)); return; }
   const head = '<div class="page-head"><h1>Vehicles</h1><p>Health, seats, fuel use and what it takes to destroy each one.</p></div>';
   if (!vehicles.length) { show(`<div class="page">${head}${panel("Not read yet", '<p class="note">Vehicles fill in after the next data update.</p>')}</div>`); return; }
+  const picture = (v) => { const item = lookup.itemByPrefab.get(v.Prefab); return item ? icon(item.ShortName) : ""; };
   show(`<div class="page">${head}${GROUPS.map((group) => {
     const rows = vehicles.filter((v) => v.Group === group).map((v) => [
-      `<a href="${link("vehicles", slug(v.Name))}">${esc(v.Name)}</a>`, num(v.Health), v.Seats || null, v.Fuel ? perMinute(v.Fuel) : null,
+      `<a href="${link("vehicles", slug(v.Name))}">${picture(v)}${esc(v.Name)}</a>`, num(v.Health), v.Seats || null, v.Fuel ? perMinute(v.Fuel) : null,
     ]);
     return rows.length ? panel(group, table(["Vehicle", "Health", "Seats", "Fuel at full throttle"], rows, "stats")) : "";
   }).join("")}

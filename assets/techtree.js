@@ -9,7 +9,7 @@ import { rememberHash, show } from "./app.js";
 
 // What one unlock is paid with at each workbench level, as the game picks it.
 const PAID_WITH = ["blueprintfragment", "blueprintpage", "blueprintbook"];
-const SCALE = 0.6, SIZE = 48, PAD = 40; // the game's node positions, shrunk to the page
+const SCALE = 0.8, SIZE = 48, PAD = 52; // the game's node positions, shrunk to the page
 
 export async function renderTechTree() {
   const [data] = await Promise.all([atlas("techtree", null), core]);
@@ -42,7 +42,7 @@ export async function renderTechTree() {
     $("#tree").innerHTML = `<div class="tree-map" style="width:${width}px;height:${height}px"><svg width="${width}" height="${height}" aria-hidden="true">${lines}</svg>${tree.Nodes.map((node) => {
       const [x, y] = at(node, left, top), place = `style="left:${x - SIZE / 2}px;top:${y - SIZE / 2}px"`;
       return node.Item
-        ? `<button type="button" class="node" data-node="${node.Id}" ${place} title="${esc(nameOf(node.Item))}" aria-label="${esc(nameOf(node.Item))}">${icon(node.Item, "", nameOf(node.Item))}</button>`
+        ? `<button type="button" class="node" data-node="${node.Id}" ${place} title="${esc(nameOf(node.Item))}" aria-label="${esc(nameOf(node.Item))}">${icon(node.Item, "", nameOf(node.Item))}</button><span class="node-name" aria-hidden="true" style="left:${x - 44}px;top:${y + SIZE / 2 + 2}px">${esc(nameOf(node.Item))}</span>`
         : `<span class="node start" ${place}>Start</span>`;
     }).join("")}</div>`;
     document.querySelectorAll("[data-level]").forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.level) === tree.Level)));

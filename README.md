@@ -7,21 +7,22 @@ The source of [api.roguegaming.com.au](https://api.roguegaming.com.au/): a searc
 - **Items** with pictures, IDs, stack sizes, crafting recipes, "used to craft" and skin cross-links.
 - **Blueprints**, **Entities**, **Prefabs**, **ConVars** and **Commands**, each searchable and filterable.
 - **Loot**: every crate, barrel and stash with drop chances, and "found in" on each item.
-- **Raiding**, **Weapons** (with side-by-side comparison) and **Shops**: what it takes to get through, what weapons do and what NPC vending machines charge.
+- **Raiding**, **Weapons** (with side-by-side comparison) and **Shops**: what it takes to get through (with a planner for a whole path), what weapons do and what NPC vending machines charge.
 - **Calculators** for crafting, base upkeep, smelting and recycling.
 - **Craft binds**: queue a kit, pick a key and copy the F1 console line, with a share link.
 - **Plant genetics**: the planter layout and planting order that breed a better plant from the ones you have, and a route over several crosses.
-- **Livestock genetics**: which two of your animals to breed, and the odds for each gene of their young.
+- **Livestock genetics**: which two of your animals to breed, the odds for each gene of their young, what each animal gives and the named animals and their crosses.
 - **Tech tree**: each workbench's tree, with the unlock path and cost of any item.
 - **Vehicles**: health, seats, fuel use and the explosives needed to destroy each one.
 - **CCTV codes**: the camera codes at each monument.
 - **Electricity**: the load of what you wire up, the generators it needs and how long each battery lasts.
 - **Tea and food**: mixing table and cooking workbench recipes and what they do.
-- **Skins**: every look of an item, with a large preview (Steam's own skins need a key, see [server/README.md](server/README.md)).
+- **Puzzles**: the card readers, fuse boxes and reset time of each monument.
+- **Skins**: a picture grid of items and every look of each, with a large preview (Steam's own skins need a key, see [server/README.md](server/README.md)).
 - **Genes from the game**: the plant genetics page reads them from a screenshot or a shared Rust window, in your browser, without uploading anything.
-- A page of its own for every item (`items/rifle.ak/`), so links preview properly in Discord and can be found by Google.
+- A page of its own for every item (`items/rifle.ak/`), vehicle and tea or food recipe, so links preview properly in Discord and can be found by Google.
 - **Monuments**: tier, size, keycards and services.
-- **Updates**: what each game update added, what the test branches will change next, and the sync log.
+- **Updates**: what each game update added, what the test branches will change next, and the sync log with changed vehicle, camera, recipe, loot and skin figures.
 - **Versions**: current Rust server, Oxide and Carbon builds, test branches and preview builds.
 - One search across items, entities, convars and commands on the home page, with the next forced wipe and the newest items.
 - Shareable links for every record and search, for example `#items/rifle.ak` or `#items?q=rifle&category=0`.
@@ -39,7 +40,7 @@ Everything is plain JSON (CORS enabled, no key).
 | `api/v1/blueprints.json` | Blueprints with ingredients as shortname references |
 | `data/current/{dataset}.json` | Full datasets (`items`, `blueprints`, `entities`, `prefabs`, `convars`, `commands`) |
 | `data/metadata.json` | Counts, SHA-256 hashes and change timestamps per dataset |
-| `data/atlas/{file}.json` | `loot`, `stats`, `recyclers`, `raid`, `arsenal`, `industry`, `shops`, `techtree`, `vehicles`, `cameras`, `power`, `recipes`, `skins`, `timeline`, `branches` and `monuments` |
+| `data/atlas/{file}.json` | `loot`, `stats`, `recyclers`, `raid`, `arsenal`, `industry`, `shops`, `techtree`, `vehicles`, `cameras`, `power`, `recipes`, `livestock`, `skins/{item}`, `timeline`, `branches` and `monuments` |
 | `data/versions.json` | Current Rust server, Oxide and Carbon versions with release dates |
 | `data/changelog.json` | Records added, removed and changed by each sync |
 | `data/images.json` | Picture URL templates and the items that need the fallback host or have no picture |

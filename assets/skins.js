@@ -3,7 +3,7 @@ import { $, atlas, core, esc, images, link, lookup, num } from "./data.js";
 import { state } from "./state.js";
 import { icon, panel } from "./markup.js";
 import { nameOf } from "./weapons.js";
-import { rememberHash, show } from "./app.js";
+import { show } from "./app.js";
 
 // ---------- skins ----------
 
@@ -17,7 +17,12 @@ export function skinsOf(base, steam) {
     ...steam.filter((s) => s.item === base && images.local?.[`skin-${s.id}`]).map((s) => ({ picture: `skin-${s.id}`, name: s.name })),
   ];
 }
-export const steamSkins = () => atlas("skins", []);
+/** How many of Steam's skins each item has: { item: count }. */
+export const skinCounts = () => atlas("skins/index", {});
+/** One item's skins from Steam, as [{ id, item, name }]. */
+export async function steamSkins(base, counts) {
+  return (counts ?? await skinCounts())[base] ? (await atlas(`skins/${base}`, [])).map((s) => ({ ...s, item: base })) : [];
+}
 
 /** A large preview, and a button for each look that changes it. `list` needs at least one entry. */
 export function gallery(base, list) {
@@ -38,24 +43,33 @@ document.addEventListener("click", (event) => {
 });
 
 export async function renderSkins() {
-  const [, steam] = await Promise.all([core, steamSkins()]);
+  const [, counts] = await Promise.all([core, skinCounts()]);
   if (state.tab !== "skins") return;
-  const bases = [...new Set([...lookup.skins.keys(), ...steam.map((s) => s.item)])]
-    .filter((base) => lookup.items.has(base) && !lookup.items.get(base).Hidden && skinsOf(base, steam).length)
+  const total = (base) => (lookup.skins.get(base)?.length ?? 0) + (counts[base] ?? 0);
+  const bases = [...new Set([...lookup.skins.keys(), ...Object.keys(counts)])]
+    .filter((base) => lookup.items.has(base) && !lookup.items.get(base).Hidden && total(base))
     .sort((a, b) => nameOf(a).localeCompare(nameOf(b)));
   const head = '<div class="page-head"><h1>Skins</h1><p>Choose an item, then a skin, to see what it looks like.</p></div>';
   if (!bases.length) { show(`<div class="page">${head}${panel("Nothing to show", '<p class="note">No skins have been read yet.</p>')}</div>`); return; }
-  let base = bases.includes(state.key) ? state.key : bases[0];
+  if (bases.includes(state.key)) {
+    const steam = await steamSkins(state.key, counts);
+    if (state.tab !== "skins") return;
+    show(`<div class="page"><p><a href="#skins">← All items with skins</a></p>${head}${panel(nameOf(state.key), gallery(state.key, skinsOf(state.key, steam)))}</div>`);
+    return;
+  }
   show(`<div class="page">${head}
-    <div class="fields"><label class="field"><span>Item</span><select id="skin-item">${bases.map((b) => `<option value="${esc(b)}"${b === base ? " selected" : ""}>${esc(nameOf(b))} (${num(skinsOf(b, steam).length)})</option>`).join("")}</select></label></div>
-    <div id="skin-out"></div></div>`);
-  const draw = () => { $("#skin-out").innerHTML = panel(nameOf(base), gallery(base, skinsOf(base, steam))); };
-  // Drawn in place, so arrowing through the list keeps the keyboard where it is.
-  $("#skin-item").addEventListener("change", (event) => {
-    base = event.target.value;
-    history.replaceState(null, "", link("skins", base));
-    rememberHash();
-    draw();
-  });
-  draw();
+    <div class="fields"><label class="field"><span>Find an item</span><input id="skin-find" type="search" autocomplete="off"></label></div>
+    <p class="note" id="skin-count" role="status"></p>
+    <div class="tiles">${bases.map((b) => `<a class="tile" href="${link("skins", b)}">${icon(b, "", nameOf(b))}<span>${esc(nameOf(b))}</span><small>${num(total(b))} ${total(b) === 1 ? "skin" : "skins"}</small></a>`).join("")}</div></div>`);
+  const filter = () => {
+    const words = $("#skin-find").value.toLowerCase().trim();
+    let shown = 0;
+    for (const tile of document.querySelectorAll(".tile")) {
+      tile.hidden = !tile.textContent.toLowerCase().includes(words);
+      if (!tile.hidden) shown++;
+    }
+    $("#skin-count").textContent = shown ? `${num(shown)} items` : "No item matches that.";
+  };
+  $("#skin-find").addEventListener("input", filter);
+  filter();
 }

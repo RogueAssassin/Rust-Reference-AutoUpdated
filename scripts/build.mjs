@@ -78,13 +78,15 @@ for (const path of scripts) {
 }
 
 // Published copy only, from the stamped page: a page of its own for every item.
-rmSync(join(ROOT, "items"), { recursive: true, force: true });
+for (const folder of ["items", "vehicles", "recipes"]) rmSync(join(ROOT, folder), { recursive: true, force: true });
 const pages = itemPages({
   items: read("data/current/items.json"),
   blueprints: read("data/current/blueprints.json"),
   images: read("data/images.json"),
   template: readFileSync(join(ROOT, "index.html"), "utf8"),
   site: process.env.SITE_URL,
+  vehicles: optional("data/atlas/vehicles.json", []),
+  recipes: optional("data/atlas/recipes.json", []),
 });
 for (const [path, text] of Object.entries(pages)) {
   const target = join(ROOT, path);

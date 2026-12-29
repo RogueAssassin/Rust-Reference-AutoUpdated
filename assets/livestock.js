@@ -1,7 +1,7 @@
 import { ALLELES, LIVESTOCK_GENES, livestockPairs, isAnimal } from "./shared.mjs";
-import { $, core, esc, load, num } from "./data.js";
+import { $, atlas, core, esc, link, load, lookup, num } from "./data.js";
 import { state } from "./state.js";
-import { panel } from "./markup.js";
+import { icon, panel } from "./markup.js";
 import { table } from "./weapons.js";
 import { show } from "./app.js";
 
@@ -13,12 +13,28 @@ const stored = () => { try { return JSON.parse(localStorage.getItem(STORE)).filt
 const save = (herd) => { try { localStorage.setItem(STORE, JSON.stringify(herd)); } catch { /* private window: the list lasts until the page closes */ } };
 
 const percent = (p) => (p > 0 && p < 0.01 ? "<1%" : `${num(Math.round(p * 100))}%`);
+// The table's names run words together: "CoconutBeef".
+const spaced = (name) => name.replace(/([a-z])([A-Z])/g, "$1 $2");
+// What each species gives, and the named animals the game has.
+function gameAnimals({ produce = {}, specials = [], crosses = [] }) {
+  const gives = Object.entries(produce).map(([animal, p]) => [animal,
+    `<a href="${link("items", p.Item)}">${icon(p.Item)} ${esc(lookup.items.get(p.Item)?.DisplayName ?? p.Item)}</a>`, num(p.Amount), `${num(p.Seconds / 60)} min`]);
+  const genes = (special) => LIVESTOCK_GENES.map(([, name]) => {
+    const gene = special.Genes.find((g) => g.Gene === name);
+    return gene ? `${gene.First ?? "?"} / ${gene.Second ?? "?"}` : "any";
+  });
+  const named = specials.map((s) => [esc(spaced(s.Name)), esc(s.Species.map((x) => x.split(".")[0]).join(", ") || "Any"), esc(s.Sex === "Either" || !s.Sex ? "Either" : s.Sex), ...genes(s)]);
+  return (gives.length ? panel("What each animal gives", table(["Animal", "Product", "Amount", "Ready every"], gives, "stats") + '<p class="note">With Ok genes on default settings. Chickens drop eggs; the others are milked or shorn.</p>') : "")
+    + (named.length ? panel("Named animals", '<p class="note">Now and then a wild animal appears as one of these, with its genes already set.</p>' + table(["Name", "Animal", "Sex", ...LIVESTOCK_GENES.map(([, name]) => name)], named, "stats")) : "")
+    + (crosses.length ? panel("Special crosses", '<p class="note">Breed these two named animals and the young one gets a name of its own.</p>' + table(["Parent", "Parent", "Young"], crosses.map((c) => [esc(spaced(c.A)), esc(spaced(c.B)), esc(spaced(c.Name))]), "stats")) : "");
+}
+
 // One gene: what the animal shows, then the copy it carries unseen.
 const geneText = (pair) => [...pair].map((a) => ALLELES[a] ?? "not known").join(", hidden ");
 const geneHtml = (animal) => LIVESTOCK_GENES.map(([, name], i) => `<span class="allele a${animal.genes[i * 2]}" title="${name}: ${geneText(animal.genes.slice(i * 2, i * 2 + 2))}">${name.slice(0, 1)} ${ALLELES[animal.genes[i * 2]]}${animal.genes[i * 2 + 1] === "?" ? "" : ` / ${ALLELES[animal.genes[i * 2 + 1]]}`}</span>`).join("");
 
 export async function renderLivestock() {
-  const [convars] = await Promise.all([load("convars").catch(() => []), core]);
+  const [convars, animals] = await Promise.all([load("convars").catch(() => []), atlas("livestock", {}), core]);
   if (state.tab !== "livestock") return;
   const setting = (name, fallback) => Number(convars.find((c) => c.Name === `livestock.${name}`)?.DefaultValue ?? fallback);
   const wild = [setting("genebadchance", 0.3), 0, setting("genegoodchance", 0.2)];
@@ -43,7 +59,7 @@ export async function renderLivestock() {
       <li><b>Hardiness</b>: needs divided by ${setting("genehardinessbad", 0.667)} when Bad and by ${setting("genehardinessgood", 2)} when Good.</li>
       <li><b>Dung</b>: dung ×${setting("genedungbad", 0.6)} when Bad, ×${setting("genedunggood", 1.6)} when Good.</li></ul>
       <p class="note">Each young gets one of its mother's two copies and one of its father's for every gene${mutation ? `, and each copy has a ${percent(mutation)} chance of being rolled again` : ""}. Inbred animals perform worse: their genes work at ×${setting("inbredscale", 0.5)}, so avoid breeding close relatives. A server's own settings can change these numbers.</p>
-      <p class="note">By default the game does not show genes on an animal's status panel: the server setting <code>livestock.panelgenes</code> turns that on, and <code>livestock.panelalleles</code> shows both copies.</p>`)}</div>`);
+      <p class="note">By default the game does not show genes on an animal's status panel: the server setting <code>livestock.panelgenes</code> turns that on, and <code>livestock.panelalleles</code> shows both copies.</p>`)}${gameAnimals(animals)}</div>`);
 
   const results = () => {
     const out = $("#herd-out");

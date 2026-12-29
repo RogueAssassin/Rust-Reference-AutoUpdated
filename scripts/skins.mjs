@@ -23,6 +23,20 @@ export function parseSkins(definitions) {
   return skins.sort((a, b) => a.item.localeCompare(b.item) || a.name.localeCompare(b.name) || a.id - b.id);
 }
 
+/**
+ * The published form: one small file per item with the skins that have a picture here, and how many
+ * each item has. Returns { "index": { item: count }, files: { item: [{ id, name }] } }.
+ */
+export function splitSkins(skins, pictured) {
+  const files = {};
+  for (const { id, item, name } of skins) {
+    // The item becomes a file name.
+    if (!pictured[`skin-${id}`] || !/^[a-z0-9_-][a-z0-9._-]*$/i.test(item)) continue;
+    (files[item] ??= []).push({ id, name });
+  }
+  return { index: Object.fromEntries(Object.entries(files).map(([item, list]) => [item, list.length])), files };
+}
+
 export async function fetchSkins(key, request = fetch) {
   // Errors name the step only: the address holds the key.
   const get = async (step, url) => {

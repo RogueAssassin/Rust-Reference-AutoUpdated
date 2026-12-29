@@ -11,6 +11,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { addHistory, changes } from "./history.mjs";
 import { DATASETS, RAID_TOOLS, shopList, IMAGE_SOURCES, categoryName, changelogEntry, diffDataset, isWipeDay, keyOf, lootChances, rarityName } from "../assets/shared.mjs";
 
 const USER_AGENT = "Rust-Reference-AutoUpdated/3.0 (+https://github.com/RogueAssassin/Rust-Reference-AutoUpdated)";
@@ -28,7 +29,7 @@ if (!snapshots) throw new Error("Usage: node scripts/game.mjs SNAPSHOTS");
 
 function snapshot(branch) {
   const file = (name) => JSON.parse(readFileSync(join(snapshots, branch, `${name}.json`), "utf8"));
-  return { id: branch, ...file("build"), loot: file("loot"), stats: file("stats"), monuments: file("monuments"), techtree: existsSync(join(snapshots, branch, "techtree.json")) ? file("techtree") : null, recyclers: existsSync(join(snapshots, branch, "recyclers.json")) ? file("recyclers") : {}, raid: existsSync(join(snapshots, branch, "raid.json")) ? file("raid") : null, ...Object.fromEntries(["arsenal", "industry", "shops", "vehicles", "cameras", "power", "recipes"].map((name) => [name, existsSync(join(snapshots, branch, `${name}.json`)) ? file(name) : null])), ...Object.fromEntries(DATASETS.map((name) => [name, file(name)])) };
+  return { id: branch, ...file("build"), loot: file("loot"), stats: file("stats"), monuments: file("monuments"), techtree: existsSync(join(snapshots, branch, "techtree.json")) ? file("techtree") : null, recyclers: existsSync(join(snapshots, branch, "recyclers.json")) ? file("recyclers") : {}, raid: existsSync(join(snapshots, branch, "raid.json")) ? file("raid") : null, ...Object.fromEntries(["arsenal", "industry", "shops", "vehicles", "cameras", "power", "recipes", "livestock"].map((name) => [name, existsSync(join(snapshots, branch, `${name}.json`)) ? file(name) : null])), ...Object.fromEntries(DATASETS.map((name) => [name, file(name)])) };
 }
 
 // ---------- monuments ----------
@@ -73,6 +74,11 @@ function monumentList(records, loot) {
       id: record.id, name: sentence(record.name ?? record.path.split("/").at(-1).replace(".prefab", "").replaceAll("_", " ")),
       prefab: record.path.split("/").at(-1).replace(".prefab", ""), type: sentence(record.type ?? "Other"), tier: tier(record.tier),
       size: x && z ? `${Math.round(x)} x ${Math.round(z)} m` : null, contents,
+      // Only monuments with a card reader or a fuse box have a puzzle.
+      ...((found["Card 1"] || found["Card 2"] || found["Card 3"] || found["Fuse box"]) && { puzzle: {
+        green: found["Card 1"] ?? 0, blue: found["Card 2"] ?? 0, red: found["Card 3"] ?? 0,
+        fuses: found["Fuse box"] ?? 0, switches: found.Switch ?? 0, reset: found["Puzzle reset"] ?? null,
+      } }),
     };
   };
   const groups = new Map(GROUPS.map(([, title]) => [title, []]));
@@ -208,7 +214,12 @@ for (const name of DATASETS) {
 }
 if (entries.length) pretty(join(DATA, "changelog.json"), [...entries, ...readJson(join(DATA, "changelog.json"), [])].slice(0, CHANGELOG_LIMIT));
 
-const compact = (name, value) => writeFileSync(join(ATLAS, `${name}.json`), JSON.stringify(value) + "\n");
+let history = readJson(join(DATA, "history.json"), []);
+const compact = (name, value) => {
+  const path = join(ATLAS, `${name}.json`);
+  if (["vehicles", "cameras", "recipes", "power", "loot"].includes(name)) history = addHistory(history, now, name, changes(name, readJson(path, null), value));
+  writeFileSync(path, JSON.stringify(value) + "\n");
+};
 compact("loot", Object.fromEntries(Object.entries(live.loot).map(([id, { name, path, container }]) => [id, {
   name, path, scrap: container.scrap, refresh: container.refresh, drops: lootChances(container).map(({ id: item, ...drop }) => ({ item, ...drop })),
 }])));
@@ -224,6 +235,8 @@ if (live.raid?.structures.length) compact("raid", { ...live.raid, explosives: Ob
 // Each of these stays as it was when a build's files could not be read.
 for (const name of ["vehicles", "cameras", "recipes"]) if (live[name]?.length) compact(name, live[name]);
 if (Object.keys(live.power?.used ?? {}).length) compact("power", live.power);
+if (live.livestock?.specials?.length) compact("livestock", live.livestock);
+pretty(join(DATA, "history.json"), history);
 compact("monuments", { build: live.build, updated: live.updated, groups: monumentList(live.monuments, live.loot) });
 
 const timeline = readJson(join(ATLAS, "timeline.json"), { start: live.updated.slice(0, 10), wipe: live.updated.slice(0, 10), updated: { items: [], convars: [], commands: [] }, releases: [] });

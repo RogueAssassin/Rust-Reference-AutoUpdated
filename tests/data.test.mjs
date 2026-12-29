@@ -3,9 +3,10 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { diffDataset, imageUrl, isWipeDay, nextWipe, wipeTime, rawCost, recycleOutput, raidHits, RAID_TOOLS, compatibleAmmo, weaponStats, upkeepShare, upkeepBrackets, upkeepGroup, smelt, canCook, shopList, wipeDates, craftBind, crossbreed, geneScore, planBreeding, crossbreedInOrder, plantingOrder, planRoute, unlockPath, slug, cameraGroups, powerPlan, boostText, mergeRecipes, isAnimal, livestockOdds, livestockPairs } from "../assets/shared.mjs";
+import { diffDataset, imageUrl, isWipeDay, nextWipe, wipeTime, rawCost, recycleOutput, raidHits, RAID_TOOLS, compatibleAmmo, weaponStats, upkeepShare, upkeepBrackets, upkeepGroup, smelt, canCook, shopList, wipeDates, craftBind, crossbreed, geneScore, planBreeding, crossbreedInOrder, plantingOrder, planRoute, unlockPath, slug, cameraGroups, powerPlan, boostText, mergeRecipes, isAnimal, livestockOdds, livestockPairs, raidPlan } from "../assets/shared.mjs";
 import { readGenes } from "../assets/genescan.mjs";
-import { parseSkins, fetchSkins } from "../scripts/skins.mjs";
+import { parseSkins, fetchSkins, splitSkins } from "../scripts/skins.mjs";
+import { addHistory, changes } from "../scripts/history.mjs";
 import { itemPages } from "../scripts/pages.mjs";
 import { dropOldBranches, pendingBranches, tidyGameFolder } from "../scripts/gamefiles.mjs";
 
@@ -271,4 +272,33 @@ test("a route crosses again when one cross is not enough", () => {
   assert.equal(geneScore(route.genes, goal), 6);
   assert.ok(geneScore(planBreeding(plants, goal)?.genes ?? "", goal) < 6);
   assert.equal(planRoute(["GGGYYY", "XXXXXX"], goal), null);
+});
+
+test("history lists what changed, and nothing when there was nothing before", () => {
+  const car = (health) => [{ Name: "Car", Health: health, Seats: 2 }];
+  assert.deepEqual(changes("vehicles", null, car(100)), []);
+  assert.deepEqual(changes("vehicles", car(100), car(100)), []);
+  const found = changes("vehicles", car(100), car(150));
+  assert.equal(found.length, 1);
+  assert.match(found[0][1], /^100 health/);
+  assert.match(found[0][2], /^150 health/);
+  assert.deepEqual(addHistory([], "2026-01-01", "vehicles", []), []);
+  assert.equal(addHistory([], "2026-01-01", "vehicles", found)[0].total, 1);
+});
+
+test("skins are split by item, only those with a picture", () => {
+  const skins = [{ id: "1", item: "rifle.ak", name: "A" }, { id: "2", item: "rifle.ak", name: "B" }, { id: "3", item: "../x", name: "C" }];
+  const { index, files } = splitSkins(skins, { "skin-1": "h", "skin-3": "h" });
+  assert.deepEqual(index, { "rifle.ak": 1 });
+  assert.deepEqual(files["rifle.ak"], [{ id: "1", name: "A" }]);
+});
+
+test("a raid path adds up, and mixes the cheapest explosive for each piece", () => {
+  const wall = { Health: 100, Protection: {} }, door = { Health: 10, Protection: {} };
+  const explosives = { big: { Damage: { 1: 50 } }, small: { Damage: { 1: 10 } } };
+  const { totals, cheapest } = raidPlan([{ target: wall, amount: 2 }, { target: door, amount: 1 }], explosives, { big: 30, small: 10 });
+  assert.equal(totals.big.count, 5);
+  assert.equal(totals.small.sulfur, 210);
+  assert.deepEqual(cheapest.use, { big: 4, small: 1 });
+  assert.equal(cheapest.sulfur, 130);
 });

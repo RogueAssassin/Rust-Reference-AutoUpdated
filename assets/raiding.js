@@ -1,8 +1,8 @@
-import { rawCost, raidHits, RAID_TOOLS } from "./shared.mjs";
-import { atlas, core, esc, link, lookup, num } from "./data.js";
+import { rawCost, raidHits, raidPlan, RAID_TOOLS } from "./shared.mjs";
+import { $, atlas, core, esc, link, lookup, num } from "./data.js";
 import { state } from "./state.js";
 import { icon, panel, percent } from "./markup.js";
-import { show } from "./app.js";
+import { rememberHash, show } from "./app.js";
 
 // ---------- raiding ----------
 
@@ -47,15 +47,64 @@ export function raidingPanel(short) {
   return panel("Raiding", raidNotes() + raidTable([{ label: item.DisplayName, href: link("items", short), picture: short, target }], "Target"));
 }
 
+const MAX_PIECES = 200;
+
+// The path is kept in the address, so a plan can be shared.
+function planner(rows) {
+  const byKey = new Map(rows.map((row) => [row.key, row]));
+  const path = new Map();
+  for (const part of (new URLSearchParams(location.hash.split("?")[1] ?? "").get("path") ?? "").split(",")) {
+    const [key, amount] = part.split(":");
+    if (byKey.has(key)) path.set(key, clampPieces(amount));
+  }
+  const tools = RAID_TOOLS.filter((name) => lookup.raid.explosives?.[name]);
+  const explosives = Object.fromEntries(tools.map((name) => [name, lookup.raid.explosives[name]]));
+  const sulfur = Object.fromEntries(tools.map((name) => [name, sulfurOf(name)]));
+  const nameOf = (name) => lookup.items.get(name)?.DisplayName ?? name;
+  const output = () => {
+    const entries = [...path];
+    history.replaceState(null, "", entries.length ? `#raids?${new URLSearchParams({ path: entries.map((e) => e.join(":")).join(",") })}` : "#raids");
+    rememberHash();
+    const out = $("#raid-out");
+    if (!entries.length) { out.innerHTML = '<p class="note">Add each wall and door on the way in.</p>'; return; }
+    const { totals, cheapest } = raidPlan(entries.map(([key, amount]) => ({ target: byKey.get(key).target, amount })), explosives, sulfur);
+    const mix = Object.entries(cheapest.use).map(([tool, count]) => `${num(count)} × ${nameOf(tool)}`).join(", ");
+    out.innerHTML = `<p><b>Cheapest: ${esc(mix)}</b>, ${num(Math.round(cheapest.sulfur))} sulfur.${cheapest.missing ? " Some pieces cannot be destroyed with these." : ""}</p>
+      <ul class="boosts">${tools.map((tool) => `<li><b>${esc(nameOf(tool))} only</b>: ${totals[tool] ? `${num(totals[tool].count)}, ${num(Math.round(totals[tool].sulfur))} sulfur` : "cannot get through everything here"}</li>`).join("")}</ul>`;
+  };
+  const list = () => {
+    $("#raid-list").innerHTML = [...path].map(([key, amount]) => `<div class="queued">${icon(byKey.get(key).picture)}<span><b>${esc(byKey.get(key).label)}</b></span>
+      <input type="number" min="1" max="${MAX_PIECES}" inputmode="numeric" value="${amount}" data-pieces="${esc(key)}" aria-label="How many ${esc(byKey.get(key).label)}"><button type="button" class="action" data-drop="${esc(key)}" aria-label="Remove ${esc(byKey.get(key).label)}">Remove</button></div>`).join("");
+    output();
+  };
+  const box = $("#raid-planner");
+  box.addEventListener("click", (event) => {
+    const button = event.target.closest("button");
+    if (!button?.dataset.drop) return;
+    const at = [...box.querySelectorAll("[data-drop]")].indexOf(button);
+    path.delete(button.dataset.drop);
+    list();
+    const left = box.querySelectorAll("[data-drop]");
+    (left[Math.min(at, left.length - 1)] ?? $("#raid-add")).focus();
+  });
+  box.addEventListener("change", (event) => {
+    const { target } = event;
+    if (target.id === "raid-add" && target.value) { path.set(target.value, (path.get(target.value) ?? 0) + 1); target.value = ""; list(); }
+    else if (target.dataset.pieces) { path.set(target.dataset.pieces, clampPieces(target.value)); list(); }
+  });
+  list();
+}
+const clampPieces = (value) => Math.min(MAX_PIECES, Math.max(1, Math.floor(Number(value)) || 1));
+
 export async function renderRaids() {
   const [, raid] = await Promise.all([core, atlas("raid", {})]);
   if (state.tab !== "raids") return;
   lookup.raid = raid;
   const building = (raid.structures ?? []).filter((s) => GRADES[s.Name]).sort((a, b) => a.Grade - b.Grade)
-    .map((s) => ({ label: GRADES[s.Name][0], href: link("items", GRADES[s.Name][1]), picture: GRADES[s.Name][1], target: s }));
+    .map((s) => ({ key: s.Name, label: GRADES[s.Name][0], href: link("items", GRADES[s.Name][1]), picture: GRADES[s.Name][1], target: s }));
   const rest = Object.entries(raid.deployables ?? {}).flatMap(([name, target]) => {
     const item = lookup.items.get(name);
-    return item && !item.RedirectOf && !item.Hidden ? [{ label: item.DisplayName, href: link("items", name), picture: name, target }] : [];
+    return item && !item.RedirectOf && !item.Hidden ? [{ key: name, label: item.DisplayName, href: link("items", name), picture: name, target }] : [];
   }).sort((a, b) => a.label.localeCompare(b.label));
   const groups = [["Walls, floors and foundations", building], ...RAID_GROUPS.map(([title]) => [title, []])];
   for (const row of rest) {
@@ -63,5 +112,7 @@ export async function renderRaids() {
     if (at >= 0) groups[at + 1][1].push(row);
   }
   show(`<div class="page"><div class="page-head"><h1>Raiding</h1><p>How many explosives it takes to get through, and what they cost in sulfur.</p></div>
+    ${building.length ? `<section class="panel" id="raid-planner"><h2>Plan a raid</h2><div class="fields"><label class="field"><span>Add a wall or door</span><select id="raid-add"><option value="">Choose…</option>${[...building, ...rest].map((row) => `<option value="${esc(row.key)}">${esc(row.label)}${GRADES[row.key] ? " wall or foundation" : ""}</option>`).join("")}</select></label></div><div id="raid-list" class="queue"></div><div id="raid-out" aria-live="polite"></div></section>` : ""}
     ${building.length ? raidNotes() + groups.filter(([, rows]) => rows.length).map(([title, rows]) => panel(title, raidTable(rows, "Target"))).join("") : '<p class="note">Raid data is not available yet. It arrives with the next game update check.</p>'}</div>`);
+  if (building.length) planner([...building, ...rest]);
 }
