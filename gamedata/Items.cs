@@ -143,7 +143,8 @@ sealed class Items
             ["Item"] = byAsset.Values.First(i => (string)i["ShortName"]! == shortName),
             ["UserCraftable"] = bp["userCraftable"].AsBool,
             ["Rarity"] = bp["rarity"].AsInt,
-            ["Time"] = Json.Number(bp["time"]),
+            ["Time"] = Json.Round(CraftTime(d, bp, Mod("ItemModEntity") is not null || Mod("ItemModConsume") is not null
+                || Mod("ItemModConsumeChance") is not null || Mod("ItemModWearable") is not null)),
             ["CraftAmount"] = bp["amountToCreate"].AsInt,
             ["ScrapRequired"] = bp["scrapRequired"].AsInt,
             ["ScrapFromRecycle"] = bp["scrapFromRecycle"].AsInt,
@@ -189,6 +190,18 @@ sealed class Items
         Stats[shortName] = stats;
     }
 
+    /// <summary>
+    /// The time the game really takes, as ItemBlueprint.GetCraftTime works it out: the blueprint's own, capped
+    /// at 5 seconds, plus 10 a workbench level (at least one) for gear, buildings, traps and unstackable items.
+    /// </summary>
+    static float CraftTime(Node item, Node blueprint, bool used)
+    {
+        var time = blueprint["time"].AsFloat;
+        if (blueprint["ForceThisCraftTime"] is { IsDummy: false } forced && forced.AsBool) return time;
+        var gear = used || item["stackable"].AsInt == 1 || item["category"].AsInt is 1 or 9;
+        return MathF.Min(time, 5 + (gear ? Math.Max(blueprint["workbenchLevelRequired"].AsInt, 1) * 10 : 0));
+    }
+
     // ---------- loot, in the shape assets/shared.mjs works the chances out from ----------
 
     string[] Eras(Node list, string type, string field) =>
@@ -220,11 +233,21 @@ sealed class Items
                 ? new[] { Json.Number(data["minSecondsBetweenRefresh"]), Json.Number(data["maxSecondsBetweenRefresh"]) } : null,
             max_definitions_to_spawn = data["maxDefinitionsToSpawn"].AsInt,
             loot_spawn_definition_json_blob = Spawn(container.File, data["lootDefinition"]),
-            loot_spawn_slots_json_blob = data["LootSpawnSlots.Array"].Children.Select(s => new
-            {
-                Definition = Spawn(container.File, s["definition"]), NumberToSpawn = s["numberToSpawn"].AsInt,
-                Probability = Json.Number(s["probability"]), Eras = Eras(s["eras"], "LootContainer/LootSpawnSlot", "eras"),
-            }).ToArray(),
+            loot_spawn_slots_json_blob = Slots(container.File, data),
         };
     }
+
+    /// <summary>What a killed NPC carries: the same slots as a container, and nothing else.</summary>
+    public object Carried(Asset npc) => new
+    {
+        scrap = 0,
+        refresh = (float[]?)null,
+        loot_spawn_slots_json_blob = Slots(npc.File, game.Read(npc)),
+    };
+
+    object[] Slots(GameFile file, Node data) => data["LootSpawnSlots.Array"].Children.Select(s => (object)new
+    {
+        Definition = Spawn(file, s["definition"]), NumberToSpawn = s["numberToSpawn"].AsInt,
+        Probability = Json.Number(s["probability"]), Eras = Eras(s["eras"], "LootContainer/LootSpawnSlot", "eras"),
+    }).ToArray();
 }

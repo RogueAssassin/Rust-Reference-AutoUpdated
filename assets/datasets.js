@@ -55,6 +55,9 @@ const nicknamesOf = {};
 for (const [name, item] of Object.entries(NICKNAMES)) (nicknamesOf[item] ??= []).push(name);
 /** What players call the containers. The prefab name stays visible below it. */
 const LOOT_NAMES = [
+  [/scientistnpc_heavy/, "Heavy Scientist"], [/scientistnpc_bradley_heavy/, "Heavy Scientist (Bradley)"], [/scientistnpc_bradley/, "Scientist (Bradley)"], [/scientistnpc_oilrig/, "Scientist (Oil Rig)"], [/scientistnpc_cargo/, "Scientist (Cargo Ship)"],
+  [/scientistnpc_ch47/, "Chinook Gunner"], [/scientistnpc_excavator/, "Scientist (Excavator)"], [/scientistnpc_peacekeeper/, "Peacekeeper Scientist"], [/^scientistnpc/, "Scientist"], [/tunneldweller/, "Tunnel Dweller"], [/underwaterdweller/, "Underwater Dweller"],
+  [/bandit_guard/, "Bandit Guard"], [/^scarecrow/, "Scarecrow"], [/^gingerbread/, "Gingerbread Man"],
   [/codelockedhackablecrate_oilrig/, "Locked Crate (Oil Rig)"], [/codelockedhackablecrate_ghostship/, "Locked Crate (Ghost Ship)"], [/hackablecrate/, "Locked Crate"],
   [/^heli_crate/, "Patrol Helicopter Crate"], [/^bradley_crate/, "Bradley Crate"], [/^supply_drop/, "Supply Drop"], [/crate_elite/, "Elite Crate"],
   [/crate_normal_2_food/, "Food Crate"], [/crate_normal_2_medical|^crate_medical/, "Medical Crate"], [/crate_normal_2/, "Normal Crate"], [/crate_normal/, "Military Crate"],
@@ -67,6 +70,7 @@ const LOOT_NAMES = [
 export const lootName = (r) => LOOT_NAMES.find(([pattern]) => pattern.test(r.name))?.[1] ?? r.name;
 /** Containers for map makers, deathmatch, the tutorial or tests, and empty ones: nothing to find there on an ordinary server. */
 export const special = (r) => !r.drops.length || /\/modding\/|\/dmloot\/|tutorial|test\.prefab/.test(r.path);
+const isNpc = (r) => /\/(humannpc|scarecrow|gingerbread)\//.test(r.path);
 export const compact = (value) => value.replace(/[-._' ]/g, "");
 
 export const VIEWS = {
@@ -105,7 +109,7 @@ export const VIEWS = {
     ],
   },
   loot: {
-    label: "Loot", help: "What every crate, barrel and stash can drop, and how likely each item is.", noun: "loot containers",
+    label: "Loot", help: "What every crate, barrel, stash and NPC can drop, and how likely each item is.", noun: "loot sources",
     title: lootName,
     sub: (r) => r.name,
     hitSub: (r) => `${r.name} · ${folderOf(r.path)}`, // several containers share a name
@@ -113,8 +117,9 @@ export const VIEWS = {
     // Every word has to fit the container and one of its drops, not words from different drops.
     parts: (r) => r.drops.map((d) => [d.item, lookup.items.get(d.item)?.DisplayName, ...(nicknamesOf[d.item] ?? [])]),
     filters: [select("show", "Show", [
-      ["", "Regular containers", (r) => !special(r)],
-      ["all", "All containers", () => true],
+      ["", "Containers and NPCs", (r) => !special(r)],
+      ["all", "Everything", () => true],
+      ["npc", "NPCs", (r) => !special(r) && isNpc(r)],
       ["special", "Modding, tutorial, test and empty", special],
       ["crate", "Crates", (r) => !special(r) && /crate/.test(r.name)],
       ["barrel", "Barrels", (r) => !special(r) && /barrel/.test(r.name)],

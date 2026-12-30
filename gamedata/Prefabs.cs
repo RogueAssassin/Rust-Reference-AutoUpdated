@@ -54,6 +54,7 @@ sealed class Prefabs
         var loot = new Dictionary<uint, object>();
         var monuments = new List<object>();
         var fillsLoot = new Dictionary<string, bool>();
+        var carriesLoot = new Dictionary<string, bool>();
         foreach (var scene in game.Scenes)
         {
             foreach (var (path, file, root) in game.PrefabRoots(scene))
@@ -77,6 +78,11 @@ sealed class Prefabs
                     if (!fillsLoot.TryGetValue(c.Class, out var fills))
                         fillsLoot[c.Class] = fills = game.Read(c.Asset) is var data && !data["lootDefinition"].IsDummy && !data["scrapAmount"].IsDummy;
                     if (fills) loot[id] = new { name = Path.GetFileNameWithoutExtension(path), path, container = items.Loot(c.Asset) };
+                    // NPCs have the slots alone.
+                    if (!carriesLoot.TryGetValue(c.Class, out var carries))
+                        carriesLoot[c.Class] = carries = !fills && !game.Read(c.Asset)["LootSpawnSlots.Array"].IsDummy;
+                    if (carries && game.Read(c.Asset)["LootSpawnSlots.Array"].Children.Count > 0)
+                        loot[id] = new { name = Path.GetFileNameWithoutExtension(path), path, container = items.Carried(c.Asset) };
                 }
             }
         }

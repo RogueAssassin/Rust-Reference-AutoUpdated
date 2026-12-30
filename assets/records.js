@@ -84,7 +84,7 @@ function statPanels(stats) {
 }
 
 const dropRow = (href, picture, title, code, drop, extra = "") => `<a class="drop" href="${href}">${picture}<span class="drop-name"><b>${title}</b><small>${esc(code)}</small></span><span class="drop-amount">×${amount(drop)}${extra}</span>${meter(drop.chance)}<b class="drop-chance">${percent(drop.chance)}</b></a>`;
-const LOOT_NOTE = '<p class="note">Chance of seeing the item at least once per container, worked out from the game\'s loot weights. Servers with loot plugins will differ.</p>';
+const LOOT_NOTE = '<p class="note">Chance of seeing the item at least once per container or NPC, worked out from the game\'s loot weights. Servers with loot plugins will differ.</p>';
 
 function lootDetail(record) {
   const entity = record.path;
