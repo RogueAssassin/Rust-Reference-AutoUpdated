@@ -282,12 +282,15 @@ h3 + .note { margin-bottom: 10px; }
 .yields a { display: flex; align-items: center; gap: 8px; min-height: 36px; }
 .yields a > :first-child { flex: none; width: 32px; height: 32px; }
 .yields small { display: block; color: var(--muted); font-weight: 400; }
+.yields a > .named:first-child { flex: 0 1 auto; min-width: 0; width: auto; height: auto; }
 .creatures td .yield-list { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 14px; }
 .creatures td .strip { align-items: center; justify-content: flex-end; height: auto; margin: 0; }
 .creatures td .strip > * { width: 28px; height: 28px; }
 .creatures td .strip span { width: auto; color: var(--muted); }
 .named { display: inline-flex; align-items: center; gap: 10px; vertical-align: middle; text-align: left; }
 .named small { display: block; }
+@media (max-width: 560px) { .yields:not(.creatures) img.icon.sm[src^="assets/world/"] { width: 40px; height: 40px; } }
+img.icon.sm[src^="assets/world/"] { width: 56px; height: 56px; }
 img.icon.xl[src^="assets/world/"] { display: block; width: 240px; height: 240px; max-width: 100%; margin-bottom: 14px; }
 .rates { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin-bottom: 12px; }
 .rates .note { flex-basis: 100%; margin: 0; }

@@ -125,7 +125,7 @@ function monumentDetail(record) {
       ["Group", text(record.group)],
     ],
     sections: [
-      ["overview", "Overview", panel("What's there", picture(record.name, null, "xl") + (record.contents.length ? `<div class="pills">${record.contents.map(contentPill).join("")}</div>` : '<p class="note">Nothing listed for this one.</p>')) + puzzlePanel(record)],
+      ["overview", "Overview", panel("What's there", picture(record.name, null, "") + (record.contents.length ? `<div class="pills">${record.contents.map(contentPill).join("")}</div>` : '<p class="note">Nothing listed for this one.</p>')) + puzzlePanel(record)],
       ["json", "JSON", rawPanel(record, [["monuments.json", "data/atlas/monuments.json"]])],
     ],
   });
