@@ -18,6 +18,29 @@ import { PICTURES } from "../assets/worldpictures.js";
 import { PIECES } from "../assets/stats.js";
 import { slug } from "../assets/shared.mjs";
 
+// Files supplied under other names, by the name the site knows each thing by. A file may also have the site's own name.
+const OTHER_NAMES = {
+  "scientist": "road-scientist", "heavy-scientist": "oil-rig-heavy-m249-scientist", "scientist-oil-rig": "oil-rig-scientist",
+  "scientist-cargo-ship": "cargo-ship-scientist", "scientist-excavator": "excavator-scientist", "scientist-bradley": "bradley-scientist",
+  "heavy-scientist-bradley": "bradley-heavy-m249-scientist", "underwater-dweller": "underwater-lab-dweller", "scarecrow": "scarecrow-npc",
+  "gingerbread-man": "gingerbread-npc", "shop-keeper": "water-well-npc", "scrap-transport-helicopter": "scraptransporthelicopter",
+  "attack-helicopter": "attackhelicopter", "hot-air-balloon": "hotairballoon", "pt-boat": "ptboat", "solo-submarine": "submarinesolo",
+  "duo-submarine": "submarineduo", "pedal-bike": "pedalbike", "pedal-trike": "pedaltrike", "motorbike-with-sidecar": "motorbike-sidecar",
+  "magnet-crane": "magnetcrane", "work-cart": "workcart", "above-ground-work-cart": "workcart-aboveground", "battering-ram": "batteringram",
+  "siege-tower": "siegetower", "ballista": "ballista-mounted", "foundation": "wood-foundation", "triangle-foundation": "wood-foundation-triangle",
+  "foundation-steps": "wood-foundation-steps", "ramp": "wood-ramp", "wall": "wood-wall", "half-wall": "wood-wall-half", "low-wall": "wood-wall-low",
+  "doorway": "wood-wall-doorway", "window-frame": "wood-wall-window", "wall-frame": "wood-wall-frame", "floor": "wood-floor",
+  "triangle-floor": "wood-floor-triangle", "floor-frame": "wood-floor-frame", "triangle-floor-frame": "wood-floor-triangle-frame",
+  "l-shaped-stairs": "wood-block-stair-lshape", "u-shaped-stairs": "wood-block-stair-ushape", "spiral-stairs": "wood-block-stair-spiral",
+  "triangle-spiral-stairs": "wood-block-stair-spiral-triangle", "roof": "wood-roof", "triangle-roof": "wood-roof-triangle", "bandit-camp": "bandit-town",
+  "giant-excavator-pit": "excavator", "hqm-quarry": "mining-quarry-c", "stone-quarry": "mining-quarry-b", "sulfur-quarry": "mining-quarry-a",
+  "large-barn": "stables-b", "ranch": "stables-a", "missile-silo": "nuclear-missile-silo", "outpost": "compound", "power-plant": "powerplant",
+  "the-dome": "sphere-tank", "train-yard": "trainyard", "harbor": "harbor-large", "fishing-village": "fishing-village-c",
+  "large-fishing-village": "fishing-village-a", "large-oil-rig": "oilrig-large", "oil-rig": "oilrig-small", "abandoned-supermarket": "supermarket",
+  "mining-outpost": "warehouse", "oxum-s-gas-station": "gas-station", "abandoned-military-base": "desert-military-base", "jungle-ruin": "jungle-ruins-a",
+  "water-well": "water-well-a", "metal-ore-node": "metal-node", "sulfur-ore-node": "sulfur-node", "high-quality-ore-node": "hqm-node",
+};
+
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = join(ROOT, "assets/world");
 const { values: { list, site }, positionals: [folder] } = parseArgs({ allowPositionals: true, options: { list: { type: "boolean" }, site: { type: "string" } } });
@@ -51,15 +74,18 @@ if (list) {
   const pictures = { ...PICTURES };
   mkdirSync(OUT, { recursive: true });
   for (const file of readdirSync(folder).filter((name) => /\.(png|jpe?g|webp)$/i.test(name))) {
-    const key = slug(basename(file, extname(file)));
-    if (!key) continue;
-    const webp = await sharp(readFileSync(join(folder, file))).resize(512, 512, { fit: "cover" }).webp({ quality: 85 }).toBuffer();
-    // The content's hash is in the name, so a replaced picture is never served from an old copy.
-    const name = `${key}.${createHash("sha256").update(webp).digest("hex").slice(0, 8)}.webp`;
-    if (pictures[key] && pictures[key] !== name) rmSync(join(OUT, pictures[key]), { force: true });
-    writeFileSync(join(OUT, name), webp);
-    pictures[key] = name;
-    console.log(`Added ${key}`);
+    const given = slug(basename(file, extname(file)));
+    if (!given) continue;
+    const known = Object.keys(OTHER_NAMES).filter((ours) => OTHER_NAMES[ours] === given);
+    const webp = await sharp(readFileSync(join(folder, file))).resize(512, 512, { fit: "cover", withoutEnlargement: true }).webp({ quality: 85 }).toBuffer();
+    for (const key of known.length ? known : [given]) {
+      // The content's hash is in the name, so a replaced picture is never served from an old copy.
+      const name = `${key}.${createHash("sha256").update(webp).digest("hex").slice(0, 8)}.webp`;
+      if (pictures[key] && pictures[key] !== name) rmSync(join(OUT, pictures[key]), { force: true });
+      writeFileSync(join(OUT, name), webp);
+      pictures[key] = name;
+      console.log(`Added ${key}`);
+    }
   }
   const rows = Object.keys(pictures).sort().map((key) => `  ${JSON.stringify(key)}: ${JSON.stringify(pictures[key])},\n`).join("");
   writeFileSync(join(ROOT, "assets/worldpictures.js"), `// Written by scripts/world-pictures.mjs: the pictures in assets/world/, by the name of what each shows.\nexport const PICTURES = {${rows ? `\n${rows}` : ""}};\n`);
