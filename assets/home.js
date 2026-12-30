@@ -29,7 +29,6 @@ export async function renderHome() {
         <label class="search">${SEARCH_ICON}<input id="q" type="search" role="combobox" aria-expanded="false" aria-controls="hits" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Search items, loot, convars…" aria-label="Search everything"><kbd aria-hidden="true">/</kbd></label>
         <div id="hits" class="hits" role="listbox" aria-label="Search results" hidden></div>
       </div>
-      <nav class="actions shortcuts" aria-label="Popular tools">${[["raids", "Raiding"], ["genetics", "Plant genetics"], ["techtree", "Tech tree"], ["recipes", "Tea and food"], ["calculators", "Calculators"], ["skins", "Skins"]].map(([to, label]) => `<a class="action" href="#${to}">${label}</a>`).join("")}</nav>
       <nav class="counts" aria-label="Browse data">${Object.entries(VIEWS).map(([name, view]) => `<a href="#${name}"><b data-count="${name}">–</b><span>${view.label}</span></a>`).join("")}</nav>
       <div id="latest"></div>
     </section>`);
