@@ -68,6 +68,9 @@ const stamp = (path, replacements) => {
   writeFileSync(join(ROOT, path), source);
 };
 stamp("index.html", ["assets/style.css", "assets/app.js", "assets/logo.svg"]);
+// Named in the page, the other scripts are all fetched at once instead of one import level at a time.
+const preloads = scripts.filter((path) => path !== "assets/app.js").map((path) => `  <link rel="modulepreload" href="${path}?v=${version}">\n`).join("");
+writeFileSync(join(ROOT, "index.html"), readFileSync(join(ROOT, "index.html"), "utf8").replace("</head>", () => `${preloads}</head>`));
 // Every import between the scripts is versioned too: one address for each file, or a browser would
 // load a second copy of it or pair new files with cached ones.
 for (const path of scripts) {

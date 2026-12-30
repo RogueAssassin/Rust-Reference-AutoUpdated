@@ -1,5 +1,5 @@
 import { cameraGroups } from "./shared.mjs";
-import { atlas, esc, load } from "./data.js";
+import { atlas, load } from "./data.js";
 import { state } from "./state.js";
 import { copyButton, panel } from "./markup.js";
 import { show } from "./app.js";
