@@ -4,6 +4,7 @@ import { icon, named, panel } from "./markup.js";
 import { nameOf, table } from "./weapons.js";
 import { count } from "./pages.js";
 import { show } from "./app.js";
+import { people, personBlock } from "./vendors.js";
 
 // ---------- shops ----------
 
@@ -16,13 +17,15 @@ const offerCells = (o) => [`<span class="cost">${price(o)}${goods(o.Currency, o.
 const SHOP_NOTE = '<p class="note">The prices the game ships with. Servers can change them, and the travelling vendor brings only some of its goods each visit.</p>';
 
 export async function renderShops() {
-  const [, shops] = await Promise.all([core, atlas("shops", [])]);
+  const [, shops, vendors] = await Promise.all([core, atlas("shops", []), atlas("vendors", [])]);
   if (state.tab !== "shops") return;
   const places = new Map();
   for (const shop of shops) places.set(shop.place, [...(places.get(shop.place) ?? []), shop]);
-  show(`<div class="page"><div class="page-head"><h1>Shops</h1><p>What every NPC vending machine sells, and what it costs.</p></div>
-    ${shops.length ? SHOP_NOTE + [...places].map(([place, list]) => panel(place, list.map((shop) => `<details class="shop"><summary>${named(shop.name)} <small>${count(shop.offers.length, "offer")}</small></summary>${table(["You get", "You pay"], shop.offers.map((o) => [`<span class="cost">${num(o.Amount)} × ${goods(o.Item, o.Blueprint)}</span>`, ...offerCells(o)]), "stats")}</details>`).join(""))).join("")
-      : '<p class="note">Shop data is not available yet. It arrives with the next game update check.</p>'}</div>`);
+  for (const { Place } of vendors) if (!places.has(Place)) places.set(Place, []);
+  const machine = (shop) => `<details class="shop"><summary>${named(shop.name)} <small>${count(shop.offers.length, "offer")}</small></summary>${table(["You get", "You pay"], shop.offers.map((o) => [`<span class="cost">${num(o.Amount)} × ${goods(o.Item, o.Blueprint)}</span>`, ...offerCells(o)]), "stats")}</details>`;
+  const sections = [...places].map(([place, list]) => panel(place, people(vendors, place).map(personBlock).join("") + list.map(machine).join(""))).join("");
+  show(`<div class="page"><div class="page-head"><h1>Shops</h1><p>Vending machines, vehicle sellers and mission givers at each monument.</p></div>
+    ${shops.length ? SHOP_NOTE + sections : '<p class="note">Shop data is not available yet. It arrives with the next game update check.</p>'}</div>`);
 }
 
 /** Where an item is sold, and where it pays for things. */

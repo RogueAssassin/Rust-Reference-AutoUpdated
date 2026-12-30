@@ -290,6 +290,7 @@ h3 + .note { margin-bottom: 10px; }
 .creatures td .strip span { width: auto; color: var(--muted); }
 .named { display: inline-flex; align-items: center; gap: 10px; vertical-align: middle; text-align: left; }
 .named small { display: block; }
+.shop .yields { margin-top: 8px; }
 img.icon.xl[src^="assets/world/"] { display: block; width: 240px; height: 240px; max-width: 100%; margin-bottom: 14px; }
 .rates { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin-bottom: 12px; }
 .rates .note { flex-basis: 100%; margin: 0; }

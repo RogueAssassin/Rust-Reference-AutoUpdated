@@ -1,0 +1,57 @@
+import { esc, link, num } from "./data.js";
+import { duration, icon, named, panel } from "./markup.js";
+import { nameOf, table } from "./weapons.js";
+import { count } from "./pages.js";
+import { slug } from "./shared.mjs";
+
+// ---------- the people you talk to at monuments ----------
+
+// What the game's dialogue actions buy, and the vehicle page of the ones that are vehicles.
+const BUYS = {
+  buyminicopter: ["Minicopter", true], buytransport: ["Scrap transport helicopter", true], buyattack: ["Attack helicopter", true], buyhab: ["Hot air balloon", true],
+  buyboat: ["Rowboat", true], buyrhib: ["RHIB", true], buysub: ["Solo submarine", true], buysubduo: ["Duo submarine", true],
+  "assignmission basictreasuremission": ["Treasure Hunter mission"],
+};
+const ROLES = { LivestockVendor: 'Buys your animals and wool. <a href="#livestock">Livestock figures</a>.', ApartmentVendor: "Looks after apartment rentals." };
+
+/** The people at one place. A person with two jobs there (the stablehand) is one entry. */
+export function people(vendors, place) {
+  const found = new Map();
+  for (const v of vendors.filter((v) => v.Place === place && v.Name)) {
+    const person = found.get(v.Name) ?? { name: v.Name, kinds: new Set(), sells: new Map(), missions: new Map() };
+    person.kinds.add(v.Kind);
+    for (const s of v.Sells) person.sells.set(s.Action, s.Scrap);
+    for (const m of v.Missions) person.missions.set(m.Name, m);
+    found.set(v.Name, person);
+  }
+  return [...found.values()].sort((a, b) => b.sells.size - a.sells.size || b.missions.size - a.missions.size || a.name.localeCompare(b.name));
+}
+
+const goods = (g) => `<a href="${link("items", g.Item)}">${icon(g.Item, "sm")}<span>${num(g.Amount)} ${esc(nameOf(g.Item))}</span></a>`;
+const price = (scrap) => `<span class="cost">${num(scrap)} × ${goods({ Item: "scrap", Amount: 1 }).replace(">1 ", ">")}</span>`;
+const bought = (action) => {
+  const [label, vehicle] = BUYS[action] ?? [action];
+  return named(label, null, vehicle ? `<a href="${link("vehicles", slug(label))}">${esc(label)}</a>` : esc(label));
+};
+const mission = (m) => [
+  `${esc(m.Name)}<small>${esc([m.Description, m.Minutes ? `${duration(m.Minutes * 60)} to finish it` : ""].filter(Boolean).join(" · "))}</small>`,
+  m.Rewards.length ? `<div class="yield-list">${m.Rewards.map((choice) => choice.map(goods).join("")).join("<span>or</span>")}</div>` : "—",
+  m.Wait ? duration(m.Wait * 60) : "—",
+];
+
+export const personBlock = (p) => {
+  const summary = [p.sells.size ? `${p.sells.size} for sale` : "", p.missions.size ? count(p.missions.size, "mission") : ""].filter(Boolean).join(", ");
+  const role = [...p.kinds].map((kind) => ROLES[kind]).filter(Boolean).join(" ");
+  const body = (role ? `<p class="note">${role}</p>` : "")
+    + (p.sells.size ? table(["Buy", "Price"], [...p.sells].map(([action, scrap]) => [bought(action), price(scrap)]), "stats") : "")
+    + (p.missions.size ? table(["Mission", "Reward", "Wait to repeat"], [...p.missions.values()].map(mission), "stats") : "");
+  return `<details class="shop"${p.sells.size ? " open" : ""}><summary>${named(p.name)}${summary ? ` <small>${summary}</small>` : ""}</summary>${body || '<p class="note">Talk only: the game lists nothing to buy and no missions.</p>'}</details>`;
+};
+
+export const VENDOR_NOTE = '<p class="note">Prices and missions are the game\'s defaults. Servers and plugins can change them.</p>';
+
+/** For a monument's own page. */
+export function peoplePanel(vendors, place) {
+  const list = people(vendors, place);
+  return list.length ? panel("People to talk to", VENDOR_NOTE + list.map(personBlock).join("")) : "";
+}

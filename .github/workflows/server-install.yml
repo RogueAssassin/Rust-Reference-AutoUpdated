@@ -12,6 +12,11 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
+      - name: Leave one item without a picture
+        # The picture check below needs one, and this checkout has them all.
+        run: |
+          rm assets/pictures/vehicle.chassis.webp
+          git -c user.name=ci -c user.email=ci@localhost commit -qam "Test without one picture"
       - name: Install
         run: |
           # Another site on the same address must stay the default one.
@@ -105,7 +110,7 @@ jobs:
           test -z "$(find /opt/rust-reference -maxdepth 1 \( -name 'build.*' -o -name '*.new' \))"
           ! pgrep -u rust-reference -a
           # A picture sent for an item that has none is published by the next run.
-          name=vehicle.chassis # an internal item that never gets one
+          name=vehicle.chassis # removed from this checkout above
           curl -fsS http://localhost:8080/data/images.json | jq -e --arg name "$name" '(.missing | index($name)) != null and .local[$name] == null'
           test "$(stat -c %U /opt/rust-reference/pictures)" = "$USER"
           cp assets/pictures/tattoochair.webp "/opt/rust-reference/pictures/$name.webp"

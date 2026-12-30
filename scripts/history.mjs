@@ -15,6 +15,7 @@ export const FLATTEN = {
     list(Object.entries(n.Yield).map(([item, amount]) => `${amount} ${item}`))]))],
   odds: ({ fish = [], slots }) => [...fish.map((f) => [f.Item, `chance ${f.Chance}, bait ${f.MinBait} to ${f.MaxBait || "any"}`]),
     ...(slots?.Triples ?? []).map((t, i) => [`slot line ${i + 1}`, `${t.Amount} scrap`])],
+  vendors: (list = []) => list.map((v) => [`${v.Place} ${v.Name ?? v.Kind}`, [...v.Sells.map((s) => `${s.Action} ${s.Scrap} scrap`), ...v.Missions.map((m) => m.Name)].join(", ")]),
   events: ({ vehicles = [] }) => vehicles.map((v) => [v.Name, `${v.Health} health, ${v.Crates} crates`]),
   cameras: (rows) => {
     const places = new Map();

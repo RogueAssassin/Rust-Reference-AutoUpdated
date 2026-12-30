@@ -41,6 +41,9 @@ sealed class Prefabs
         return total;
     }
 
+    /// <summary>NPCs you talk to, by the monument they stand in.</summary>
+    public List<(string Path, string Place, string Kind, Asset Component)> Talkers { get; } = [];
+
     /// <summary>Vending machines: prefab path, the monument it is built into (or null) and the component.</summary>
     public List<(string Path, string? Place, Asset Machine)> Vendors { get; } = [];
 
@@ -105,6 +108,7 @@ sealed class Prefabs
             {
                 if (!c.IsScript) continue;
                 if (game.ClassOf(c) is "NPCVendingMachine" or "InvisibleVendingMachine") Vendors.Add((path, place, c));
+                if (game.ClassOf(c) is "VehicleVendor" or "LivestockVendor" or "ApartmentVendor" or "NPCMissionProvider" or "NPCSimpleMissionProvider") Talkers.Add((path, place, game.ClassOf(c), c));
                 switch (game.ClassOf(c))
                 {
                     case "Recycler" or "ResearchTable" or "RepairBench" or "NPCVendingMachine" or "NPCDwelling" or "NPCShopKeeper" or "MixingTable" or "OilRefinery": Count(game.ClassOf(c)); break;

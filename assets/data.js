@@ -32,7 +32,7 @@ export const load = (dataset) => (sets[dataset] ??= (LOADERS[dataset]?.()
 export const keyOf = (dataset, record) => (LOADERS[dataset] ? record.id : sharedKey(dataset, record));
 
 export let images = { fallback: [], missing: [] };
-export const lookup = { items: new Map(), blueprints: new Map(), usedIn: new Map(), skins: new Map(), itemByPrefab: new Map(), recyclers: {}, raid: {}, arsenal: {}, shops: [] };
+export const lookup = { items: new Map(), blueprints: new Map(), usedIn: new Map(), skins: new Map(), itemByPrefab: new Map(), recyclers: {}, raid: {}, arsenal: {}, shops: [], vendors: [] };
 export let timeline = NO_TIMELINE;
 export const firstSeen = { items: new Map(), entities: new Map(), convars: new Map(), commands: new Map() }; // key -> date
 export const recent = {}; // dataset -> { fresh: Set, updated: Set } since the last forced wipe
