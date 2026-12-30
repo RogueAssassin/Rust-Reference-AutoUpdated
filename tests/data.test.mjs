@@ -119,6 +119,15 @@ test("shops: only the ones players can visit, once each", () => {
   assert.ok(read("atlas/shops.json").some((s) => s.place === "Bandit Camp"));
 });
 
+test("shops: scrap prices start high and move, others stay", () => {
+  const pricing = { enabled: true, start: 2, min: 0.5, max: 2 };
+  const offers = [{ Item: "saddle", Amount: 1, Currency: "scrap", Price: 75 }, { Item: "scrap", Amount: 12, Currency: "rose", Price: 1 }, { Item: "a", Amount: 1, Currency: "wood", Price: 5 }];
+  const [shop] = shopList([{ Name: "Stall", Place: "Ranch", Prefab: "x", Dynamic: true, Offers: offers }], pricing);
+  assert.deepEqual(shop.offers.map((o) => o.Live), [{ Price: "150", Low: 38, High: 150 }, { Amount: 6, Low: 6, High: 24 }, undefined]);
+  const [fixed] = shopList([{ Name: "Stall", Place: "Ranch", Prefab: "x", Dynamic: false, Offers: offers }], pricing);
+  assert.equal(fixed.offers[0].Live, undefined);
+});
+
 test("item pages: their own title, description and picture", () => {
   const template = readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const items = [{ ShortName: "legacy bow", DisplayName: 'Bow <"$&">', Description: "Old.", Category: 0, Stack: 1 }];

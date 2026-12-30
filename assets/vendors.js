@@ -4,6 +4,9 @@ import { nameOf, table } from "./weapons.js";
 import { count } from "./pages.js";
 import { slug } from "./shared.mjs";
 
+// Apartment leases, noted in game in December 2026: the game files do not give them up.
+const LEASES = [["Basement", 25, 10], ["Standard", 150, 50], ["Penthouse", 350, 100]];
+
 // ---------- the people you talk to at monuments ----------
 
 // What the game's dialogue actions buy, and the vehicle page of the ones that are vehicles.
@@ -39,10 +42,24 @@ const mission = (m) => [
   m.Wait ? duration(m.Wait * 60) : "—",
 ];
 
+const leases = () => table(["Apartment", "To lease", "Rent a day"], LEASES.map(([name, buy, rent]) => [name, price(buy), price(rent)]), "stats")
+  + '<p class="note">Checked in game in December 2026. These do not update on their own.</p>';
+
+// Seen in game in December 2026, for what the game files do not say.
+const NOTES = {
+  "Stable Master": "Sells horses: buy a saddle from the stables shop below, then hold E on the horse you want and choose Claim. It is yours, whichever breed you picked.",
+  Fisherman: "Gives a task when you talk to them.",
+  Miner: "Had nothing to offer when checked; this looks like part of a quest chain.",
+  Stablehand: "Had nothing to offer when checked; this looks like part of a quest chain.",
+};
+
 export const personBlock = (p) => {
-  const summary = [p.sells.size ? `${p.sells.size} for sale` : "", p.missions.size ? count(p.missions.size, "mission") : ""].filter(Boolean).join(", ");
-  const role = [...p.kinds].map((kind) => ROLES[kind]).filter(Boolean).join(" ");
+  const rents = p.kinds.has("ApartmentVendor");
+  const summary = [p.sells.size ? `${p.sells.size} for sale` : "", p.missions.size ? count(p.missions.size, "mission") : "", rents ? count(LEASES.length, "apartment") : ""].filter(Boolean).join(", ");
+  // The note says more than the role does for someone with both.
+  const role = NOTES[p.name] ? esc(NOTES[p.name]) + (p.kinds.has("LivestockVendor") ? ` ${ROLES.LivestockVendor}` : "") : [...p.kinds].map((kind) => ROLES[kind]).filter(Boolean).join(" ");
   const body = (role ? `<p class="note">${role}</p>` : "")
+    + (rents ? leases() : "")
     + (p.sells.size ? table(["Buy", "Price"], [...p.sells].map(([action, scrap]) => [bought(action), price(scrap)]), "stats") : "")
     + (p.missions.size ? table(["Mission", "Reward", "Wait to repeat"], [...p.missions.values()].map(mission), "stats") : "");
   return `<details class="shop"><summary>${named(p.name)}${summary ? ` <small>${summary}</small>` : ""}</summary>${body || '<p class="note">Talk only: the game lists nothing to buy and no missions.</p>'}</details>`;

@@ -2,7 +2,7 @@ import { $, atlas, core, esc, link, lookup, num } from "./data.js";
 import { state } from "./state.js";
 import { duration, icon, panel } from "./markup.js";
 import { table } from "./weapons.js";
-import { ratesBar, scaled } from "./rates.js";
+import { ratesBar, rates, scaled } from "./rates.js";
 import { show } from "./app.js";
 import { categoryName, rarityName } from "./shared.mjs";
 import { EFFECTS, PROTECTION } from "./stats.js";
@@ -21,7 +21,7 @@ function figures(item, stats = {}) {
   add("Stack size", scaled(item.Stack, "stack"));
   if (bp) {
     add("Workbench", bp.WorkbenchLevelRequired);
-    add("Craft time", bp.Time, duration(bp.Time));
+    add("Craft time", bp.Time / rates().craft, duration(bp.Time / rates().craft));
     found.set("Ingredients", [null, bp.Ingredients.map((g) => `${num(g.Amount)} ${esc(g.Item.DisplayName)}`).join("<br>")]);
     add("Research scrap", bp.ScrapRequired || null);
   }

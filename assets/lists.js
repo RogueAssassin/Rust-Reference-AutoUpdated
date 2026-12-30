@@ -4,7 +4,7 @@ import { SORTS, VIEWS, folderOf } from "./datasets.js";
 import { AUTO_BATCHES, BATCH, SITE, describe, lastList, listHash, listMemory, listing, matches, search, setListing, state, suggestion } from "./state.js";
 import { breakable, duration, icon, named, pill } from "./markup.js";
 import { contentPill, freshPill } from "./records.js";
-import { scaled } from "./rates.js";
+import { rates, scaled } from "./rates.js";
 import { SEARCH_ICON } from "./home.js";
 import { day, shortDay } from "./pages.js";
 import { markNav, restoring, show } from "./app.js";
@@ -15,7 +15,7 @@ const describePrefab = (r) => {
   const parts = r.Components ?? [];
   return [...parts.slice(0, 2).map((name) => [name]), ...(parts.length > 2 ? [[`+${parts.length - 2}`]] : [])];
 };
-const shortTime = (bp) => `${bp.WorkbenchLevelRequired ? `Workbench ${bp.WorkbenchLevelRequired}` : "No workbench"} · ${duration(bp.Time)}`;
+const shortTime = (bp) => `${bp.WorkbenchLevelRequired ? `Workbench ${bp.WorkbenchLevelRequired}` : "No workbench"} · ${duration(bp.Time / rates().craft)}`;
 const CARDS = {
   items: (r) => ({ code: r.ShortName, line: r.Description, pills: [...(r.Rarity ? [[rarityName(r.Rarity), `rarity-${r.Rarity}`]] : []), [categoryName(r.Category)], ...(r.Hidden ? [["Hidden", "warn"]] : [])] }),
   blueprints: (r) => ({ code: r.Item.ShortName, line: r.Ingredients.map((g) => `${num(g.Amount)} ${g.Item.DisplayName}`).join(", "), pills: [[shortTime(r)]] }),

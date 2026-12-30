@@ -1,4 +1,5 @@
 import { imageUrl, rawCost, recycleOutput, slug } from "./shared.mjs";
+import { rates } from "./rates.js";
 import { PICTURES } from "./worldpictures.js";
 import { esc, images, link, lookup, num } from "./data.js";
 
@@ -57,6 +58,7 @@ export function prefabLink(path) {
   return `<a href="${link("entities", path)}">${pathText(path)}</a>`;
 }
 export function duration(seconds) {
+  if (seconds >= 60) seconds = Math.round(seconds); // or 119.6 reads as "1m 60s"
   if (seconds < 60) return `${Number(seconds.toFixed(1))}s`;
   return `${Math.floor(seconds / 60)}m ${Math.round(seconds % 60)}s`;
 }
@@ -68,7 +70,7 @@ export function rawPanel(record, sources) {
 export function craftingPanel(bp) {
   const facts = [
     ["Workbench", bp.WorkbenchLevelRequired ? `Level ${bp.WorkbenchLevelRequired}` : "None"],
-    ["Craft time", duration(bp.Time)],
+    ["Craft time", duration(bp.Time / rates().craft)],
     ["Yields", `×${num(bp.CraftAmount)}`],
     bp.ResearchCost !== undefined && ["Research table", bp.ResearchCost === null ? "Not possible" : `${num(bp.ResearchCost)} scrap`],
     ].filter(Boolean);
@@ -96,7 +98,7 @@ export function recyclingPanel(bp) {
   const columns = RECYCLERS.flatMap(([label, type, powered]) => {
     const config = lookup.recyclers[type];
     const efficiency = powered ? config?.EfficiencyPowergridStage > 0 && config.PowergridEfficiency : config?.Efficiency;
-    return efficiency ? [{ label, efficiency, output: recycleOutput(bp, efficiency) }] : [];
+    return efficiency ? [{ label, efficiency, output: recycleOutput(bp, efficiency).map(([name, each]) => [name, each * rates().recycle]) }] : [];
   });
   if (lookup.items.get(bp.Item.ShortName)?.Category === FOOD || !columns[0]?.output.length) return "";
   const stage = (type, key) => lookup.recyclers[type]?.[key];
