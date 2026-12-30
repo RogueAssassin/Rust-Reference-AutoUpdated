@@ -1,6 +1,6 @@
 import { atlas, core, esc, link, lookup, num } from "./data.js";
 import { state } from "./state.js";
-import { icon, panel } from "./markup.js";
+import { icon, named, panel } from "./markup.js";
 import { nameOf, table } from "./weapons.js";
 import { count } from "./pages.js";
 import { show } from "./app.js";
@@ -21,7 +21,7 @@ export async function renderShops() {
   const places = new Map();
   for (const shop of shops) places.set(shop.place, [...(places.get(shop.place) ?? []), shop]);
   show(`<div class="page"><div class="page-head"><h1>Shops</h1><p>What every NPC vending machine sells, and what it costs.</p></div>
-    ${shops.length ? SHOP_NOTE + [...places].map(([place, list]) => panel(place, list.map((shop) => `<details class="shop"><summary>${esc(shop.name)} <small>${count(shop.offers.length, "offer")}</small></summary>${table(["You get", "You pay"], shop.offers.map((o) => [`<span class="cost">${num(o.Amount)} × ${goods(o.Item, o.Blueprint)}</span>`, ...offerCells(o)]), "stats")}</details>`).join(""))).join("")
+    ${shops.length ? SHOP_NOTE + [...places].map(([place, list]) => panel(place, list.map((shop) => `<details class="shop"><summary>${named(shop.name)} <small>${count(shop.offers.length, "offer")}</small></summary>${table(["You get", "You pay"], shop.offers.map((o) => [`<span class="cost">${num(o.Amount)} × ${goods(o.Item, o.Blueprint)}</span>`, ...offerCells(o)]), "stats")}</details>`).join(""))).join("")
       : '<p class="note">Shop data is not available yet. It arrives with the next game update check.</p>'}</div>`);
 }
 

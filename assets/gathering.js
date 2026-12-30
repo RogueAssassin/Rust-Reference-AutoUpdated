@@ -1,6 +1,6 @@
 import { atlas, core, esc, link, lookup, num } from "./data.js";
 import { state } from "./state.js";
-import { icon, panel } from "./markup.js";
+import { icon, named, panel } from "./markup.js";
 import { table } from "./weapons.js";
 import { ratesBar, scaled } from "./rates.js";
 import { show } from "./app.js";
@@ -41,7 +41,7 @@ export async function renderGathering() {
   const gives = (row) => `<div class="yield-list">${Object.entries(row.yield).map(([item, amount]) =>
     `<a href="${link("items", item)}">${icon(item, "sm")}<span>${num(row.fixed ? amount : scaled(amount, "gather"))} ${esc(nameOf(item))}</span></a>`).join("")}</div>`;
   const listing = (title, rows) => (rows.length ? panel(title, table(["Source", "Gives"], rows.map((row) =>
-    [`${esc(row.label)}${row.biomes.size && row.group !== "Ore" ? `<small>${esc([...row.biomes].join(", "))}</small>` : ""}`, gives(row)]), "stats creatures")) : "");
+    [named(row.label, Object.keys(row.yield)[0], `${esc(row.label)}${row.biomes.size && row.group !== "Ore" ? `<small>${esc([...row.biomes].join(", "))}</small>` : ""}`), gives(row)]), "stats creatures gathering")) : "");
   const nodes = grouped(data.nodes, (path) => NODES.find(([pattern]) => pattern.test(fileName(path))).slice(1));
   const pickups = grouped(data.pickups ?? [], (path) => [pickupName(fileName(path)), "Pickups"]);
   show(`<div class="page">${head}${ratesBar()}${["Ore", "Wood", "Plants"].map((group) => listing(group === "Ore" ? "Ore nodes" : group === "Wood" ? "Trees and logs" : "Cacti", nodes.filter((r) => r.group === group))).join("")}

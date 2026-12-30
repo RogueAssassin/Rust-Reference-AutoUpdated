@@ -1,20 +1,13 @@
 import { atlas, core, esc, link, lookup, num } from "./data.js";
 import { state } from "./state.js";
-import { icon, panel } from "./markup.js";
+import { icon, panel, picture } from "./markup.js";
+import { PIECES } from "./stats.js";
 import { table } from "./weapons.js";
 import { show } from "./app.js";
 
 // ---------- building pieces and grades ----------
 
 const GRADES = { twigs: "Twig", wood: "Wood", stone: "Stone", metal: "Sheet metal", toptier: "Armoured" };
-// Prefab file names the game uses, and what players call the pieces, in the order of the building plan.
-const PIECES = {
-  foundation: "Foundation", "foundation.triangle": "Triangle foundation", "foundation.steps": "Foundation steps", ramp: "Ramp",
-  wall: "Wall", "wall.half": "Half wall", "wall.low": "Low wall", "wall.doorway": "Doorway", "wall.window": "Window frame", "wall.frame": "Wall frame",
-  floor: "Floor", "floor.triangle": "Triangle floor", "floor.frame": "Floor frame", "floor.triangle.frame": "Triangle floor frame",
-  "block.stair.lshape": "L-shaped stairs", "block.stair.ushape": "U-shaped stairs", "block.stair.spiral": "Spiral stairs", "block.stair.spiral.triangle": "Triangle spiral stairs",
-  roof: "Roof", "roof.triangle": "Triangle roof",
-};
 const fileName = (path) => path.split("/").at(-1).replace(".prefab", "");
 const nameOf = (short) => lookup.items.get(short)?.DisplayName ?? short;
 
@@ -36,7 +29,7 @@ export async function renderBuilding() {
 
   show(`<div class="page">${head}
     <section class="panel"><div class="fields"><label class="field"><span>Building piece</span><select id="piece">${pieces.map((p) => `<option value="${esc(p.key)}"${p === chosen ? " selected" : ""}>${esc(PIECES[p.key])}</option>`).join("")}</select></label></div></section>
-    ${panel(PIECES[chosen.key] ?? chosen.key, table(["Grade", "Health", "Cost to build or upgrade", "Upkeep a day"], rows, "stats creatures building"))}
+    ${panel(PIECES[chosen.key] ?? chosen.key, picture(PIECES[chosen.key], null, "xl") + table(["Grade", "Health", "Cost to build or upgrade", "Upkeep a day"], rows, "stats creatures building"))}
     ${brackets[0]?.fraction ? panel("Upkeep grows with the base", `<p class="note">The share of a piece's cost the tool cupboard takes each day depends on how many pieces the building has. The figures above use the first share. Large groups and server settings can raise them.</p>${table(["Pieces", "Share of cost a day"], sizes, "stats")}`) : ""}
     <p class="note">For what it takes to destroy each grade, see <a href="#raids">Raiding</a>.</p></div>`);
   document.getElementById("piece").addEventListener("change", (event) => { location.hash = link("building", event.target.value); });

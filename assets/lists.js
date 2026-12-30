@@ -2,7 +2,7 @@ import { categoryName, rarityName } from "./shared.mjs";
 import { $, core, esc, fetchJson, keyOf, link, load, num, recent, timeline } from "./data.js";
 import { SORTS, VIEWS, folderOf } from "./datasets.js";
 import { AUTO_BATCHES, BATCH, SITE, describe, lastList, listHash, listMemory, listing, matches, search, setListing, state, suggestion } from "./state.js";
-import { breakable, duration, icon, pill } from "./markup.js";
+import { breakable, duration, icon, named, pill } from "./markup.js";
 import { contentPill, freshPill } from "./records.js";
 import { scaled } from "./rates.js";
 import { SEARCH_ICON } from "./home.js";
@@ -36,7 +36,7 @@ function entry(tab, record) {
   const open = `href="${link(tab, key)}" data-key="${esc(key)}"`;
   const badge = VIEWS[tab].filters[0].options.some(([id]) => id === "new") || tab === "entities" ? freshPill(tab, record) : null;
   if (tab === "monuments") {
-    return `<a class="entry line" ${open}><span class="who"><b class="plain">${esc(title)}</b><code>${breakable(record.prefab)}</code></span><span class="pills">${record.contents.map(contentPill).join("")}</span><span class="type">${esc(record.type)}${record.tier ? `<small>${esc(record.tier)}</small>` : ""}</span><span class="value">${esc((record.size ?? "—").replace(" x ", " × "))}</span></a>`;
+    return `<a class="entry line" ${open}><span class="who"><b class="plain">${named(title)}</b><code>${breakable(record.prefab)}</code></span><span class="pills">${record.contents.map(contentPill).join("")}</span><span class="type">${esc(record.type)}${record.tier ? `<small>${esc(record.tier)}</small>` : ""}</span><span class="value">${esc((record.size ?? "—").replace(" x ", " × "))}</span></a>`;
   }
   if (COLUMNS[tab]) {
     const cells = tab === "convars"

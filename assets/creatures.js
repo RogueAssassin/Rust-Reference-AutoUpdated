@@ -2,7 +2,7 @@ import { $, atlas, core, esc, link, load, lookup, num } from "./data.js";
 import { ratesBar, scaled } from "./rates.js";
 import { raidHits } from "./shared.mjs";
 import { state } from "./state.js";
-import { icon, panel } from "./markup.js";
+import { icon, named, panel } from "./markup.js";
 import { table, weaponList } from "./weapons.js";
 import { show } from "./app.js";
 
@@ -41,8 +41,10 @@ export async function renderAnimals() {
   const harvest = (a) => `<div class="yield-list">${(a.Harvest ?? []).map((h) =>
     `<a href="${link("items", h.Item)}" title="${esc(nameOf(h.Item))}">${icon(h.Item)}<span>${num(scaled(h.Amount, "gather"))} ${esc(nameOf(h.Item))}</span></a>`).join("") || "—"}</div>`;
   const hits = hitCounter(arsenal);
+  // Until there is a picture of the animal: its skull, or the first thing it gives.
+  const standIn = (a) => (a.Harvest?.find((h) => h.Item.startsWith("skull.")) ?? a.Harvest?.[0])?.Item;
   show(`<div class="page">${top}${ratesBar()}${hits.picker}${["Animals", "Farm animals"].map((group) => {
-    const rows = animals.filter((a) => a.Group === group).map((a) => [esc(a.Name), num(a.Health), ...hits.cells(a), harvest(a)]);
+    const rows = animals.filter((a) => a.Group === group).map((a) => [named(a.Name, standIn(a)), num(a.Health), ...hits.cells(a), harvest(a)]);
     return rows.length ? panel(group, table(["Animal", "Health", ...hits.head, "Harvest"], rows, "stats creatures kills")) : "";
   }).join("")}
     <p class="note">Harvest amounts are the game's full yield for the whole body, before server gather rates. The tool you use changes how much of it you get. ${HITS_NOTE}</p></div>`);
@@ -58,9 +60,9 @@ export async function renderNpcs() {
   const hits = hitCounter(arsenal);
   const rows = npcs.map((npc) => {
     const carried = loot.find((t) => t.path === npc.Prefab);
-    if (!carried) return [esc(npc.Name), num(npc.Health), ...hits.cells(npc), null];
+    if (!carried) return [named(npc.Name), num(npc.Health), ...hits.cells(npc), null];
     const best = [...carried.drops].sort((a, b) => b.chance - a.chance).slice(0, 6);
-    return [`<a href="${link("loot", carried.id)}">${esc(npc.Name)}</a>`, num(npc.Health), ...hits.cells(npc),
+    return [named(npc.Name, null, `<a href="${link("loot", carried.id)}">${esc(npc.Name)}</a>`), num(npc.Health), ...hits.cells(npc),
       `<a class="strip" href="${link("loot", carried.id)}">${best.map((d) => icon(d.item, "sm", nameOf(d.item))).join("")}<span>${num(carried.drops.length)} drops</span></a>`];
   });
   show(`<div class="page">${top}${hits.picker}${panel("NPCs", table(["NPC", "Health", ...hits.head, "Likely loot"], rows, "stats creatures kills"))}

@@ -1,6 +1,6 @@
 import { atlas, core, esc, link, lookup, num } from "./data.js";
 import { state } from "./state.js";
-import { duration, icon, panel, percent } from "./markup.js";
+import { duration, icon, panel, percent, picture } from "./markup.js";
 import { table } from "./weapons.js";
 import { show } from "./app.js";
 import { RAID_TOOLS, raidHits } from "./shared.mjs";
@@ -29,7 +29,7 @@ export async function renderEvents() {
       return count ? [[item(name), num(count)]] : [];
     });
     const spots = (v.WeakSpots ?? []).map((s) => [/engine|main/.test(s.Bone) ? "Main rotor" : /tail/.test(s.Bone) ? "Tail rotor" : esc(s.Bone), num(s.Health)]);
-    return panel(v.Name, `<div class="facts"><div><small>Health</small><b>${num(v.Health)}</b></div><div><small>Crates dropped</small><b>up to ${num(v.Crates)}</b></div></div>
+    return panel(v.Name, `${picture(v.Name, null, "xl")}<div class="facts"><div><small>Health</small><b>${num(v.Health)}</b></div><div><small>Crates dropped</small><b>up to ${num(v.Crates)}</b></div></div>
       ${spots.length ? table(["Weak spot", "Health"], spots, "stats") : ""}
       ${hits.length ? table(["Direct hits to destroy", "Needed"], hits, "stats") : ""}`);
   }).join("");

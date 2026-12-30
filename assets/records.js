@@ -3,7 +3,7 @@ import { gallery, skinsOf, steamSkins } from "./skins.js";
 import { $, atlas, core, esc, firstSeen, images, keyOf, link, load, lookup, num, timeline } from "./data.js";
 import { VIEWS, folderOf, isNew, isUpdated, lootName, special } from "./datasets.js";
 import { SITE, describe, lastList, search, state } from "./state.js";
-import { amount, breakable, chipGrid, copyButton, craftingPanel, duration, icon, kv, panel, pathText, percent, pill, prefabLink, rawPanel, recyclingPanel, text, yesNo } from "./markup.js";
+import { amount, breakable, chipGrid, copyButton, craftingPanel, duration, icon, picture, kv, panel, pathText, percent, pill, prefabLink, rawPanel, recyclingPanel, text, yesNo } from "./markup.js";
 import { raidingPanel } from "./raiding.js";
 import { puzzlePanel } from "./puzzles.js";
 import { combatPanel } from "./weapons.js";
@@ -125,7 +125,7 @@ function monumentDetail(record) {
       ["Group", text(record.group)],
     ],
     sections: [
-      ["overview", "Overview", panel("What's there", record.contents.length ? `<div class="pills">${record.contents.map(contentPill).join("")}</div>` : '<p class="note">Nothing listed for this one.</p>') + puzzlePanel(record)],
+      ["overview", "Overview", panel("What's there", picture(record.name, null, "xl") + (record.contents.length ? `<div class="pills">${record.contents.map(contentPill).join("")}</div>` : '<p class="note">Nothing listed for this one.</p>')) + puzzlePanel(record)],
       ["json", "JSON", rawPanel(record, [["monuments.json", "data/atlas/monuments.json"]])],
     ],
   });

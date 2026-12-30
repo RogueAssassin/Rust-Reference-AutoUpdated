@@ -1,4 +1,5 @@
-import { imageUrl, rawCost, recycleOutput } from "./shared.mjs";
+import { imageUrl, rawCost, recycleOutput, slug } from "./shared.mjs";
+import { PICTURES } from "./worldpictures.js";
 import { esc, images, link, lookup, num } from "./data.js";
 
 // ---------- shared markup ----------
@@ -9,6 +10,14 @@ export function icon(shortName, size = "", label = shortName) {
   if (!url) return `<span class="icon ${size} empty" aria-hidden="true">${letter}</span>`;
   return `<img class="icon ${size}" src="${esc(url)}" alt="" loading="lazy" decoding="async" data-letter="${letter}">`;
 }
+/** The picture of something that is not an item: the site's own, else a related item's icon, else none. */
+export function picture(name, standIn, size = "sm") {
+  const file = Object.hasOwn(PICTURES, slug(name)) && PICTURES[slug(name)];
+  if (file) return `<img class="icon ${size}" src="assets/world/${esc(file)}" alt="" loading="lazy" decoding="async">`;
+  return standIn ? icon(standIn, size, name) : "";
+}
+/** A name with its picture in front, when there is one. */
+export const named = (name, standIn, label = esc(name)) => `<span class="named">${picture(name, standIn)}<span>${label}</span></span>`;
 // Pictures show a pulsing placeholder until they load (load events do not bubble either).
 document.addEventListener("load", (event) => {
   if (event.target instanceof HTMLImageElement && event.target.classList.contains("icon")) event.target.classList.add("loaded");
