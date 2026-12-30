@@ -72,4 +72,11 @@ export async function renderSkins() {
   };
   $("#skin-find").addEventListener("input", filter);
   filter();
+  // A few items have no picture of their own; their tile shows their first skin instead.
+  const tiles = [...document.querySelectorAll(".tile")];
+  await Promise.all(bases.map(async (base, i) => {
+    if (imageUrl(base, images)) return;
+    const look = skinsOf(base, await steamSkins(base, counts)).find((s) => imageUrl(s.picture, images));
+    if (look) tiles[i].querySelector(".icon").outerHTML = icon(look.picture, "", nameOf(base));
+  }));
 }
