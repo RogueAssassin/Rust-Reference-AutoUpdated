@@ -2,6 +2,7 @@ import { boostText, mergeRecipes } from "./shared.mjs";
 import { $, atlas, core, esc, link, lookup, num } from "./data.js";
 import { state } from "./state.js";
 import { duration, icon, itemChip, panel } from "./markup.js";
+import { count } from "./pages.js";
 import { effectRows } from "./records.js";
 import { nameOf } from "./weapons.js";
 import { show } from "./app.js";
@@ -31,7 +32,7 @@ export async function renderRecipes() {
       <p class="note">${esc(r.Stations.map(nameOf).join(" or "))}, ${duration(r.Seconds)}${r.Blueprint ? ", needs its blueprint" : ""}</p></section>`;
   };
   show(`<div class="page">${head}${one ? '<p><a href="#recipes">← All recipes</a></p>' : ""}
-    <div class="fields"><label class="field"><span>Show</span><select id="recipe-kind">${KINDS.map(([id, label]) => `<option value="${id}">${label}</option>`).join("")}</select></label>
+    <div class="fields"><label class="field"><span>Show</span><select id="recipe-kind">${KINDS.map(([id, label]) => `<option value="${id}"${id === (one ? "all" : "tea") ? " selected" : ""}>${label}</option>`).join("")}</select></label>
       <label class="field"><span>Find by name, ingredient or effect</span><input id="recipe-find" type="search" autocomplete="off"></label></div>
     <p class="note" id="recipe-count" role="status"></p><div class="recipes">${[...recipes].sort((a, b) => nameOf(a.Item).localeCompare(nameOf(b.Item))).map(card).join("")}</div></div>`);
 
@@ -42,7 +43,7 @@ export async function renderRecipes() {
       el.hidden = !((kind === "all" || el.dataset.kind === kind) && words.every((w) => el.dataset.find.includes(w)));
       if (!el.hidden) shown++;
     }
-    $("#recipe-count").textContent = shown ? `${num(shown)} recipes` : "No recipes match. Clear the search or choose another kind.";
+    $("#recipe-count").textContent = shown ? count(shown, "recipe") : "No recipes match. Clear the search or choose another kind.";
   };
   $("#app .page").addEventListener("input", filter);
   filter();

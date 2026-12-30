@@ -1,13 +1,14 @@
 import { powerPlan } from "./shared.mjs";
 import { $, atlas, core, esc, lookup, num } from "./data.js";
 import { state } from "./state.js";
-import { icon, panel } from "./markup.js";
+import { copyButton, icon, panel } from "./markup.js";
 import { nameOf } from "./weapons.js";
 import { rememberHash, show } from "./app.js";
 
 // ---------- electricity ----------
 
 const MAX = 500;
+const EXAMPLE = [["autoturret", 2], ["samsite", 1], ["ceilinglight", 4]];
 const usable = (name) => lookup.items.has(name) && !lookup.items.get(name).Hidden && !lookup.items.get(name).RedirectOf;
 const byName = (a, b) => nameOf(a).localeCompare(nameOf(b));
 const minutes = (m) => (m >= 60 ? `${num(Math.floor(m / 60))}h ${Math.round(m % 60)}m` : `${num(Math.round(m * 10) / 10)}m`);
@@ -32,12 +33,13 @@ export async function renderElectricity() {
     const rows = [...build];
     history.replaceState(null, "", rows.length ? `#electricity?${new URLSearchParams({ q: rows.map((r) => r.join(":")).join(",") })}` : "#electricity");
     rememberHash();
-    if (!rows.length) { $("#power-out").innerHTML = panel("Totals", '<p class="note">Add a device to see what it needs.</p>'); return; }
+    if (!rows.length) { $("#power-out").innerHTML = panel("Totals", '<p class="note">Add a device to see what it needs.</p><button type="button" class="action" data-example>Try an example</button>'); return; }
     const plan = powerPlan(rows, data);
     const card = (name, value, note) => `<div class="queued">${icon(name)}<span><b>${esc(nameOf(name))}</b><small class="note">${esc(note)}</small></span><b>${esc(value)}</b></div>`;
     $("#power-out").innerHTML = panel(`Load: ${num(plan.load)} rW`, `<h3>Generators needed</h3><div class="queue">${plan.sources.filter((s) => usable(s.name)).map((s) => card(s.name, `× ${num(s.count)}`,
         `${s.output} rW each at most${s.fuelPerHour ? `, ${num(s.fuelPerHour)} low grade an hour in total` : ""}`)).join("")}</div>
       <h3>One full battery runs it for</h3><div class="queue">${plan.batteries.filter((b) => usable(b.name)).map((b) => card(b.name, b.enough ? minutes(b.minutes) : "Too much load", `${num(b.capacity)} rWm, ${b.output} rW out at most`)).join("")}</div>
+      <div class="actions">${copyButton("Copy link to this circuit", location.href)}</div>
       <p class="note">Solar, wind and water give their maximum only in good conditions, so allow spares. Switches, splitters and other wiring can add a little load.</p>`);
   };
   const list = () => {
@@ -49,7 +51,11 @@ export async function renderElectricity() {
   const page = $("#app .page");
   page.addEventListener("click", (event) => {
     const button = event.target.closest("button");
-    if (button?.dataset.drop) {
+    if (button?.hasAttribute("data-example")) {
+      for (const [name, count] of EXAMPLE) if (names.includes(name)) build.set(name, count);
+      list();
+      $("#power-add").focus(); // the button pressed is gone
+    } else if (button?.dataset.drop) {
       const at = [...page.querySelectorAll("[data-drop]")].indexOf(button);
       build.delete(button.dataset.drop);
       list();

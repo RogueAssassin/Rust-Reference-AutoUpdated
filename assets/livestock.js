@@ -9,6 +9,8 @@ import { show } from "./app.js";
 
 const STORE = "livestock";
 const MAX_HERD = 60;
+// Genes are pairs for yield, fertility, hardiness and dung: 0 bad, 1 ok, 2 good, ? not known.
+const EXAMPLE = [{ name: "Example cow", sex: "f", genes: "2?1?0?1?" }, { name: "Example bull", sex: "m", genes: "1?2?2?1?" }];
 const stored = () => { try { return JSON.parse(localStorage.getItem(STORE)).filter(isAnimal); } catch { return []; } };
 const save = (herd) => { try { localStorage.setItem(STORE, JSON.stringify(herd)); } catch { /* private window: the list lasts until the page closes */ } };
 
@@ -16,7 +18,12 @@ const percent = (p) => (p > 0 && p < 0.01 ? "<1%" : `${num(Math.round(p * 100))}
 // The table's names run words together: "CoconutBeef".
 const spaced = (name) => name.replace(/([a-z])([A-Z])/g, "$1 $2");
 // What each species gives, and the named animals the game has.
-function gameAnimals({ produce = {}, specials = [], crosses = [] }) {
+function gameAnimals({ produce = {}, specials = [], crosses = [], sales = {} }) {
+  const itemLink = (short) => `<a href="${link("items", short)}">${icon(short)} ${esc(lookup.items.get(short)?.DisplayName ?? short)}</a>`;
+  // The offer is worth as much as the animal or the wool is good; each pick uses up part of that.
+  const pays = [["LivestockVendor.SaleTable", "For an animal"], ["LivestockVendor.WoolSaleTable", "For a lot of wool"]].filter(([name]) => sales[name]?.length)
+    .map(([name, heading]) => `<h3>${heading}</h3>` + table(["Payment", "Amount", "Uses of a top offer", "Offered for"],
+      [...sales[name]].sort((a, b) => b.Cost - a.Cost).map((s) => [itemLink(s.Item), `${s.Amount > 1 ? "up to " : ""}${num(s.Amount)}`, percent(s.Cost), s.MaxBudget < 1 ? "Weaker offers only" : "Any offer"]), "stats")).join("");
   const gives = Object.entries(produce).map(([animal, p]) => [animal,
     `<a href="${link("items", p.Item)}">${icon(p.Item)} ${esc(lookup.items.get(p.Item)?.DisplayName ?? p.Item)}</a>`, num(p.Amount), `${num(p.Seconds / 60)} min`]);
   const genes = (special) => LIVESTOCK_GENES.map(([, name]) => {
@@ -26,6 +33,7 @@ function gameAnimals({ produce = {}, specials = [], crosses = [] }) {
   const named = specials.map((s) => [esc(spaced(s.Name)), esc(s.Species.map((x) => x.split(".")[0]).join(", ") || "Any"), esc(s.Sex === "Either" || !s.Sex ? "Either" : s.Sex), ...genes(s)]);
   return (gives.length ? panel("What each animal gives", table(["Animal", "Product", "Amount", "Ready every"], gives, "stats") + '<p class="note">With Ok genes on default settings. Chickens drop eggs; the others are milked or shorn.</p>') : "")
     + (named.length ? panel("Named animals", '<p class="note">Now and then a wild animal appears as one of these, with its genes already set.</p>' + table(["Name", "Animal", "Sex", ...LIVESTOCK_GENES.map(([, name]) => name)], named, "stats")) : "")
+    + (pays ? panel("What the vendor pays with", `<p class="note">An offer is a random pick of a few of these. A better animal, or better wool, gets a bigger offer, so it can reach the dearer ones.</p>${pays}`) : "")
     + (crosses.length ? panel("Special crosses", '<p class="note">Breed these two named animals and the young one gets a name of its own.</p>' + table(["Parent", "Parent", "Young"], crosses.map((c) => [esc(spaced(c.A)), esc(spaced(c.B)), esc(spaced(c.Name))]), "stats")) : "");
 }
 
@@ -67,7 +75,7 @@ export async function renderLivestock() {
       <button type="button" class="action" data-drop="${i}" aria-label="Remove ${esc(animal.name || `animal ${i + 1}`)}">Remove</button></div>`).join("");
     const list = herd.length ? panel(`Your herd (${herd.length})`, `<div class="queue">${rows}</div>`) : "";
     const pairs = livestockPairs(herd, wild, mutation);
-    if (!pairs.length) { out.innerHTML = list + panel("Best pairs", '<p class="note">Add at least one female and one male.</p>'); return; }
+    if (!pairs.length) { out.innerHTML = list + panel("Best pairs", `<p class="note">Add at least one female and one male.</p>${herd.length ? "" : '<button type="button" class="action" data-example>Try an example</button>'}`); return; }
     const label = (animal) => esc(animal.name || `Animal ${herd.indexOf(animal) + 1}`);
     const cards = pairs.slice(0, 5).map(({ mother, father, odds }) => `<h3>${label(mother)} × ${label(father)}</h3>
       ${table(["Gene", ...ALLELES, "Both copies Good"], LIVESTOCK_GENES.map(([, name], i) => [name, ...odds.genes[i].shows.map(percent), percent(odds.genes[i].pure)]), "stats")}
@@ -94,6 +102,7 @@ export async function renderLivestock() {
   });
   page.addEventListener("click", (event) => {
     const button = event.target.closest("button");
+    if (button?.hasAttribute("data-example")) { herd = EXAMPLE.map((animal) => ({ ...animal })); changed(); $("#herd-name").focus(); return; }
     const at = button?.dataset.drop;
     if (at !== undefined) herd.splice(Number(at), 1);
     else if (button?.hasAttribute("data-empty")) herd = [];
