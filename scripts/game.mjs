@@ -29,7 +29,7 @@ if (!snapshots) throw new Error("Usage: node scripts/game.mjs SNAPSHOTS");
 
 function snapshot(branch) {
   const file = (name) => JSON.parse(readFileSync(join(snapshots, branch, `${name}.json`), "utf8"));
-  return { id: branch, ...file("build"), loot: file("loot"), stats: file("stats"), monuments: file("monuments"), techtree: existsSync(join(snapshots, branch, "techtree.json")) ? file("techtree") : null, recyclers: existsSync(join(snapshots, branch, "recyclers.json")) ? file("recyclers") : {}, raid: existsSync(join(snapshots, branch, "raid.json")) ? file("raid") : null, ...Object.fromEntries(["arsenal", "industry", "shops", "vehicles", "cameras", "power", "recipes", "livestock", "animals"].map((name) => [name, existsSync(join(snapshots, branch, `${name}.json`)) ? file(name) : null])), ...Object.fromEntries(DATASETS.map((name) => [name, file(name)])) };
+  return { id: branch, ...file("build"), loot: file("loot"), stats: file("stats"), monuments: file("monuments"), techtree: existsSync(join(snapshots, branch, "techtree.json")) ? file("techtree") : null, recyclers: existsSync(join(snapshots, branch, "recyclers.json")) ? file("recyclers") : {}, raid: existsSync(join(snapshots, branch, "raid.json")) ? file("raid") : null, ...Object.fromEntries(["arsenal", "industry", "shops", "vehicles", "cameras", "power", "recipes", "livestock", "animals", "building"].map((name) => [name, existsSync(join(snapshots, branch, `${name}.json`)) ? file(name) : null])), ...Object.fromEntries(DATASETS.map((name) => [name, file(name)])) };
 }
 
 // ---------- monuments ----------
@@ -217,7 +217,7 @@ if (entries.length) pretty(join(DATA, "changelog.json"), [...entries, ...readJso
 let history = readJson(join(DATA, "history.json"), []);
 const compact = (name, value) => {
   const path = join(ATLAS, `${name}.json`);
-  if (["vehicles", "cameras", "recipes", "power", "loot", "animals"].includes(name)) history = addHistory(history, now, name, changes(name, readJson(path, null), value));
+  if (["vehicles", "cameras", "recipes", "power", "loot", "animals", "building"].includes(name)) history = addHistory(history, now, name, changes(name, readJson(path, null), value));
   writeFileSync(path, JSON.stringify(value) + "\n");
 };
 compact("loot", Object.fromEntries(Object.entries(live.loot).map(([id, { name, path, container }]) => [id, {
@@ -237,6 +237,7 @@ for (const name of ["vehicles", "cameras", "recipes"]) if (live[name]?.length) c
 if (Object.keys(live.power?.used ?? {}).length) compact("power", live.power);
 if (live.livestock?.specials?.length) compact("livestock", live.livestock);
 if (live.animals?.length) compact("animals", live.animals);
+if (live.building?.blocks?.length) compact("building", live.building);
 pretty(join(DATA, "history.json"), history);
 compact("monuments", { build: live.build, updated: live.updated, groups: monumentList(live.monuments, live.loot) });
 

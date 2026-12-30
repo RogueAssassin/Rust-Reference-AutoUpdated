@@ -286,6 +286,18 @@ h3 + .note { margin-bottom: 10px; }
 .creatures td .strip { align-items: center; justify-content: flex-end; height: auto; margin: 0; }
 .creatures td .strip > * { width: 28px; height: 28px; }
 .creatures td .strip span { width: auto; color: var(--muted); }
+/* On a phone each creature is a block of its own, so the harvest keeps its pictures and the full width. */
+@media (max-width: 560px) {
+  .creatures thead { display: none; }
+  .creatures table, .creatures tbody, .creatures tr, .yields.creatures th, .yields.creatures td { display: block; }
+  .creatures tr { padding: 10px 0; border-bottom: 1px solid color-mix(in srgb, var(--muted) 22%, transparent); }
+  .yields.creatures th, .yields.creatures td { border: 0; padding: 2px 0; text-align: left; }
+  .creatures td:nth-child(2)::before { content: "Health "; color: var(--muted); font-weight: 400; }
+  .creatures td .yield-list, .creatures td .strip { justify-content: flex-start; }
+  .yields.stats.creatures a > .icon { display: block; }
+  .building td:nth-child(3)::before { content: "Cost"; color: var(--muted); font-weight: 400; }
+  .building td:nth-child(4)::before { content: "Upkeep a day"; color: var(--muted); font-weight: 400; }
+}
 .raid thead a { flex-direction: column; justify-content: flex-end; align-items: flex-end; gap: 4px; }
 .raid tbody th { width: 40%; }
 .raid td.best { color: #ff7a45; }

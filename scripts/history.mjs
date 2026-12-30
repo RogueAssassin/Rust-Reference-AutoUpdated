@@ -7,6 +7,10 @@ const list = (parts) => parts.sort().join(", ");
 export const FLATTEN = {
   vehicles: (rows) => rows.map((v) => [v.Name, `${v.Health} health, ${v.Seats} seats, ${Math.round((v.Fuel ?? 0) * 600) / 10} fuel a minute`]),
   animals: (rows) => rows.map((a) => [a.Name, [`${a.Health} health`, ...(a.Harvest ?? []).map((h) => `${h.Amount} ${h.Item}`)].join(", ")]),
+  building: ({ grades = [], blocks = [] }) => [
+    ...grades.map((g) => [g.Name, `${g.Health} health, ${list(g.Cost.map((c) => `${c.Amount} ${c.Item}`))}`]),
+    ...blocks.map((b) => [b.Prefab.split("/").at(-1).replace(".prefab", ""), `${b.Health}x health, ${b.Cost}x cost`]),
+  ],
   cameras: (rows) => {
     const places = new Map();
     for (const { Place, Code } of rows) places.set(Place, [...(places.get(Place) ?? []), Code]);
