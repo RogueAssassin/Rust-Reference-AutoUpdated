@@ -60,11 +60,11 @@ export async function renderSkins() {
   show(`<div class="page">${head}
     <div class="fields"><label class="field"><span>Find an item</span><input id="skin-find" type="search" autocomplete="off"></label></div>
     <p class="note" id="skin-count" role="status"></p>
-    <div class="tiles">${bases.map((b) => `<a class="tile" href="${link("skins", b)}">${icon(b, "", nameOf(b))}<span>${esc(nameOf(b))}</span><small>${num(total(b))} ${total(b) === 1 ? "skin" : "skins"}</small></a>`).join("")}</div></div>`);
+    <div class="skin-tiles">${bases.map((b) => `<a class="skin-tile" href="${link("skins", b)}">${icon(b, "", nameOf(b))}<span>${esc(nameOf(b))}</span><small>${num(total(b))} ${total(b) === 1 ? "skin" : "skins"}</small></a>`).join("")}</div></div>`);
   const filter = () => {
     const words = $("#skin-find").value.toLowerCase().trim();
     let shown = 0;
-    for (const tile of document.querySelectorAll(".tile")) {
+    for (const tile of document.querySelectorAll(".skin-tile")) {
       tile.hidden = !tile.textContent.toLowerCase().includes(words);
       if (!tile.hidden) shown++;
     }
@@ -73,7 +73,7 @@ export async function renderSkins() {
   $("#skin-find").addEventListener("input", filter);
   filter();
   // A few items have no picture of their own; their tile shows their first skin instead.
-  const tiles = [...document.querySelectorAll(".tile")];
+  const tiles = [...document.querySelectorAll(".skin-tile")];
   await Promise.all(bases.map(async (base, i) => {
     if (imageUrl(base, images)) return;
     const look = skinsOf(base, await steamSkins(base, counts)).find((s) => imageUrl(s.picture, images));

@@ -10,6 +10,71 @@ import { rememberHash, show } from "./app.js";
 // What one unlock is paid with at each workbench level, as the game picks it.
 const PAID_WITH = ["blueprintfragment", "blueprintpage", "blueprintbook"];
 const SCALE = 0.8, SIZE = 48, PAD = 52; // the game's node positions, shrunk to the page
+const MIN_ZOOM = 0.1, MAX_ZOOM = 2, STEP = 1.25;
+
+/** Drag to move, and the wheel, a pinch, the buttons or + and - to zoom. The box keeps its own scrolling. */
+function panAndZoom(box, start) {
+  let zoom = start, drag = null, pinch = 0;
+  const map = () => box.querySelector(".tree-map");
+  // The point under (x, y), in the window's coordinates, stays where it is.
+  const zoomTo = (next, x, y) => {
+    next = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, next));
+    const frame = box.getBoundingClientRect();
+    x ??= frame.left + frame.width / 2;
+    y ??= frame.top + frame.height / 2;
+    const before = map().getBoundingClientRect(), across = (x - before.left) / zoom, down = (y - before.top) / zoom;
+    zoom = next;
+    map().style.zoom = zoom;
+    const after = map().getBoundingClientRect();
+    box.scrollLeft += after.left + across * zoom - x;
+    box.scrollTop += after.top + down * zoom - y;
+  };
+  box.addEventListener("wheel", (event) => {
+    event.preventDefault();
+    zoomTo(zoom * Math.exp(-event.deltaY * (event.deltaMode ? 0.05 : 0.0015)), event.clientX, event.clientY);
+  }, { passive: false });
+  // A finger already drags a scrolling box; the mouse needs help.
+  box.addEventListener("pointerdown", (event) => {
+    if (event.pointerType === "mouse" && event.button === 0) drag = { x: event.clientX, y: event.clientY, moved: false };
+  });
+  box.addEventListener("pointermove", (event) => {
+    if (!drag) return;
+    if (!(event.buttons & 1)) { drag = null; box.classList.remove("dragging"); return; }
+    const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
+    if (!drag.moved && Math.hypot(dx, dy) < 5) return; // still a click
+    if (!drag.moved) { drag.moved = true; box.setPointerCapture(event.pointerId); box.classList.add("dragging"); }
+    box.scrollLeft -= dx;
+    box.scrollTop -= dy;
+    drag.x = event.clientX;
+    drag.y = event.clientY;
+  });
+  for (const type of ["pointerup", "pointercancel"]) box.addEventListener(type, () => { drag = null; box.classList.remove("dragging"); });
+  box.addEventListener("dragstart", (event) => event.preventDefault()); // not the pictures
+  const spread = ([a, b]) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+  box.addEventListener("touchstart", (event) => { pinch = event.touches.length === 2 ? spread(event.touches) : 0; }, { passive: true });
+  box.addEventListener("touchmove", (event) => {
+    if (event.touches.length !== 2 || !pinch) return;
+    event.preventDefault();
+    const [a, b] = event.touches, now = spread(event.touches);
+    zoomTo(zoom * (now / pinch), (a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2);
+    pinch = now;
+  }, { passive: false });
+  box.addEventListener("keydown", (event) => {
+    if (event.ctrlKey || event.metaKey || !["+", "=", "-"].includes(event.key)) return;
+    event.preventDefault();
+    zoomTo(event.key === "-" ? zoom / STEP : zoom * STEP);
+  });
+  return {
+    zoom: () => zoom,
+    apply: () => { map().style.zoom = zoom; },
+    by: (factor) => zoomTo(zoom * factor),
+    fit: () => {
+      const { offsetWidth, offsetHeight } = map();
+      zoomTo(Math.min(box.clientWidth / offsetWidth, box.clientHeight / offsetHeight));
+      box.scrollTo(0, 0);
+    },
+  };
+}
 
 export async function renderTechTree() {
   const [data] = await Promise.all([atlas("techtree", null), core]);
@@ -26,10 +91,13 @@ export async function renderTechTree() {
   show(`<div class="page">${head}
     ${panel("Workbench", `<div class="actions">${trees.map((t) => `<button type="button" class="action" data-level="${t.Level}">Level ${t.Level + 1}</button>`).join("")}</div>
       <div class="fields"><label class="field"><span>Find an item</span><select id="tree-find"><option value="">Choose…</option>${all.map(([item, name]) => `<option value="${esc(item)}">${esc(name)}</option>`).join("")}</select></label></div>
+      <div class="actions"><button type="button" class="action" data-zoom="out" aria-label="Zoom out">−</button><button type="button" class="action" data-zoom="in" aria-label="Zoom in">+</button><button type="button" class="action" data-zoom="fit">Fit whole tree</button></div>
+      <p class="note">Drag to move around. Scroll or pinch to zoom.</p>
       <p class="note" id="tree-picked" role="status"></p>
       <div class="tree" id="tree" tabindex="0" role="region" aria-label="Tech tree"></div>`)}
     <div id="tree-out"></div></div>`);
 
+  const view = panAndZoom($("#tree"), 1);
   const at = (node, left, top) => [(node.X - left) * SCALE + PAD, (node.Y - top) * SCALE + PAD];
   const draw = () => {
     const xs = tree.Nodes.map((n) => n.X), ys = tree.Nodes.map((n) => n.Y), left = Math.min(...xs), top = Math.min(...ys);
@@ -51,7 +119,8 @@ export async function renderTechTree() {
     const start = tree.Nodes.find((n) => n.Group === "Entry") ?? tree.Nodes[0];
     const target = tree.Nodes.find((n) => n.Id === chosen) ?? byId.get(start.Outputs[0]) ?? start;
     const [x, y] = at(target, left, top), box = $("#tree");
-    box.scrollTo(x - box.clientWidth / 2, chosen == null ? 0 : y - box.clientHeight / 2);
+    view.apply();
+    box.scrollTo(x * view.zoom() - box.clientWidth / 2, chosen == null ? 0 : y * view.zoom() - box.clientHeight / 2);
   };
   const mark = () => {
     const path = chosen == null ? [] : unlockPath(tree.Nodes, chosen), ids = new Set(path.map((n) => n.Id));
@@ -87,7 +156,8 @@ export async function renderTechTree() {
   const page = $("#app .page");
   page.addEventListener("click", (event) => {
     const button = event.target.closest("button");
-    if (button?.hasAttribute("data-details")) $("#tree-out").scrollIntoView({ block: "start" });
+    if (button?.dataset.zoom) { if (button.dataset.zoom === "fit") view.fit(); else view.by(button.dataset.zoom === "in" ? STEP : 1 / STEP); }
+    else if (button?.hasAttribute("data-details")) $("#tree-out").scrollIntoView({ block: "start" });
     else if (button?.dataset.node) { choose(Number(button.dataset.node)); mark(); }
     else if (button?.dataset.level) { tree = trees.find((t) => t.Level === Number(button.dataset.level)); choose(null); draw(); }
   });
