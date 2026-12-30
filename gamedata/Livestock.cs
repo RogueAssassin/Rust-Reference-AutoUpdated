@@ -36,6 +36,19 @@ static class Livestock
                 produce["Chicken"] = new { Item = Item(hen.File, egg["EggDefinition"]), Amount = 1, Seconds = Json.Number(egg["EggDropFrequency"]) };
         }
         if (produce.Count > 0) found["produce"] = produce;
+
+        // What the vendor can put in an offer. Which of these, and how much, is drawn at random for each sale.
+        var sales = new SortedDictionary<string, object>(StringComparer.Ordinal);
+        foreach (var asset in game.Behaviours(game.Content, "Rust.Ai.Gen2.LivestockSaleTable"))
+        {
+            var table = game.Read(asset);
+            sales[table["m_Name"].AsString] = table["Entries.Array"].Children.Select(entry => new
+            {
+                Item = Item(asset.File, entry["Item"]), Amount = entry["Amount"].AsInt, Cost = Json.Number(entry["Cost"]),
+                Threshold = Json.Number(entry["Threshold"]), MaxBudget = Json.Number(entry["MaxBudget"]), Chance = Json.Number(entry["Chance"]),
+            }).Where(e => e.Item is not null).ToArray();
+        }
+        if (sales.Count > 0) found["sales"] = sales;
         return found;
     }
 }

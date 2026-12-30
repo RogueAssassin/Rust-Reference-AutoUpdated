@@ -1,4 +1,4 @@
-import { imageUrl } from "./shared.mjs";
+import { categoryName, imageUrl } from "./shared.mjs";
 import { $, atlas, core, esc, images, link, lookup, num } from "./data.js";
 import { state } from "./state.js";
 import { icon, panel } from "./markup.js";
@@ -57,20 +57,25 @@ export async function renderSkins() {
     show(`<div class="page"><p><a href="#skins">← All items with skins</a></p>${head}${panel(nameOf(state.key), gallery(state.key, skinsOf(state.key, steam)))}</div>`);
     return;
   }
+  // Two items can share a name; their tiles add the short name to tell them apart.
+  const shared = new Set(bases.map(nameOf).filter((name, i, names) => names.indexOf(name) !== i));
+  const kinds = [...new Set(bases.map((b) => lookup.items.get(b).Category))].map((c) => [c, categoryName(c)]).sort((a, b) => a[1].localeCompare(b[1]));
   show(`<div class="page">${head}
-    <div class="fields"><label class="field"><span>Find an item</span><input id="skin-find" type="search" autocomplete="off"></label></div>
+    <div class="fields"><label class="field"><span>Find an item</span><input id="skin-find" type="search" autocomplete="off"></label>
+      <label class="field"><span>Category</span><select id="skin-kind"><option value="">All categories</option>${kinds.map(([id, name]) => `<option value="${id}">${esc(name)}</option>`).join("")}</select></label></div>
     <p class="note" id="skin-count" role="status"></p>
-    <div class="skin-tiles">${bases.map((b) => `<a class="skin-tile" href="${link("skins", b)}">${icon(b, "", nameOf(b))}<span>${esc(nameOf(b))}</span><small>${num(total(b))} ${total(b) === 1 ? "skin" : "skins"}</small></a>`).join("")}</div></div>`);
+    <div class="skin-tiles">${bases.map((b) => `<a class="skin-tile" data-kind="${lookup.items.get(b).Category}" href="${link("skins", b)}">${icon(b, "", nameOf(b))}<span>${esc(nameOf(b))}</span><small>${shared.has(nameOf(b)) ? `${esc(b)} · ` : ""}${num(total(b))} ${total(b) === 1 ? "skin" : "skins"}</small></a>`).join("")}</div></div>`);
   const filter = () => {
-    const words = $("#skin-find").value.toLowerCase().trim();
+    const words = $("#skin-find").value.toLowerCase().trim(), kind = $("#skin-kind").value;
     let shown = 0;
     for (const tile of document.querySelectorAll(".skin-tile")) {
-      tile.hidden = !tile.textContent.toLowerCase().includes(words);
+      tile.hidden = !(tile.textContent.toLowerCase().includes(words) && (!kind || tile.dataset.kind === kind));
       if (!tile.hidden) shown++;
     }
     $("#skin-count").textContent = shown ? `${num(shown)} items` : "No item matches that.";
   };
   $("#skin-find").addEventListener("input", filter);
+  $("#skin-kind").addEventListener("change", filter);
   filter();
   // A few items have no picture of their own; their tile shows their first skin instead.
   const tiles = [...document.querySelectorAll(".skin-tile")];

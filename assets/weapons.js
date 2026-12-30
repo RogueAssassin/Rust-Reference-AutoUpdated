@@ -41,8 +41,9 @@ const COMPARED = [
   ["Recoil", (s) => s.recoil, (n) => `${decimal(n, 0)}%`, -1],
 ];
 
-function comparison(chosen) {
-  const rows = COMPARED.flatMap(([label, value, write, direction]) => {
+function comparison(chosen, fitted = false) {
+  // Recoil is measured against the gun's own, so it only says something with attachments on.
+  const rows = COMPARED.filter(([label]) => fitted || label !== "Recoil").flatMap(([label, value, write, direction]) => {
     const values = chosen.map((w) => value(w.stats));
     const known = values.filter((v) => v != null);
     if (!known.length) return [];
@@ -86,7 +87,7 @@ export async function renderWeapons() {
   const boxes = [...document.querySelectorAll("[data-mod]")];
   for (const box of boxes) box.addEventListener("change", () => {
     const fitted = boxes.filter((b) => b.checked).map((b) => lookup.arsenal.mods[b.value]);
-    $("#compared").innerHTML = shown.length ? comparison(shown.map((w) => (w.weapon.Melee ? w : { ...w, stats: weaponStats(w.weapon, lookup.arsenal.ammo[w.usual], fitted) }))) : "";
+    $("#compared").innerHTML = shown.length ? comparison(shown.map((w) => (w.weapon.Melee ? w : { ...w, stats: weaponStats(w.weapon, lookup.arsenal.ammo[w.usual], fitted) })), fitted.length > 0) : "";
   });
   document.querySelectorAll("[data-compare]").forEach((select) => select.addEventListener("change", () => {
     location.hash = link("weapons", [...document.querySelectorAll("[data-compare]")].map((s) => s.value).join(",")).replaceAll("%2C", ",");

@@ -90,14 +90,14 @@ export async function renderTechTree() {
 
   show(`<div class="page">${head}
     ${panel("Workbench", `<div class="actions">${trees.map((t) => `<button type="button" class="action" data-level="${t.Level}">Level ${t.Level + 1}</button>`).join("")}</div>
-      <div class="fields"><label class="field"><span>Find an item</span><select id="tree-find"><option value="">Choose…</option>${all.map(([item, name]) => `<option value="${esc(item)}">${esc(name)}</option>`).join("")}</select></label></div>
-      <div class="actions"><button type="button" class="action" data-zoom="out" aria-label="Zoom out">−</button><button type="button" class="action" data-zoom="in" aria-label="Zoom in">+</button><button type="button" class="action" data-zoom="fit">Fit whole tree</button></div>
+      <div class="fields"><label class="field"><span>Find an item</span><input id="tree-find" type="search" list="tree-names" autocomplete="off" placeholder="Start typing a name"><datalist id="tree-names">${all.map(([, name]) => `<option value="${esc(name)}"></option>`).join("")}</datalist></label></div>
+      <div class="tree-view" id="tree-view"><div class="actions"><button type="button" class="action" data-zoom="out" aria-label="Zoom out">−</button><button type="button" class="action" data-zoom="in" aria-label="Zoom in">+</button><button type="button" class="action" data-zoom="fit">Fit whole tree</button>${document.fullscreenEnabled ? '<button type="button" class="action" data-full>Full screen</button>' : ""}</div>
       <p class="note">Drag to move around. Scroll or pinch to zoom.</p>
       <p class="note" id="tree-picked" role="status"></p>
-      <div class="tree" id="tree" tabindex="0" role="region" aria-label="Tech tree"></div>`)}
+      <div class="tree" id="tree" tabindex="0" role="region" aria-label="Tech tree"></div></div>`)}
     <div id="tree-out"></div></div>`);
 
-  const view = panAndZoom($("#tree"), 1);
+  const view = panAndZoom($("#tree"), innerWidth < 700 ? 0.6 : 1); // a phone shows more of the tree
   const at = (node, left, top) => [(node.X - left) * SCALE + PAD, (node.Y - top) * SCALE + PAD];
   const draw = () => {
     const xs = tree.Nodes.map((n) => n.X), ys = tree.Nodes.map((n) => n.Y), left = Math.min(...xs), top = Math.min(...ys);
@@ -157,16 +157,28 @@ export async function renderTechTree() {
   page.addEventListener("click", (event) => {
     const button = event.target.closest("button");
     if (button?.dataset.zoom) { if (button.dataset.zoom === "fit") view.fit(); else view.by(button.dataset.zoom === "in" ? STEP : 1 / STEP); }
+    else if (button?.hasAttribute("data-full")) { if (document.fullscreenElement) document.exitFullscreen(); else $("#tree-view").requestFullscreen(); }
     else if (button?.hasAttribute("data-details")) $("#tree-out").scrollIntoView({ block: "start" });
     else if (button?.dataset.node) { choose(Number(button.dataset.node)); mark(); }
     else if (button?.dataset.level) { tree = trees.find((t) => t.Level === Number(button.dataset.level)); choose(null); draw(); }
   });
-  page.addEventListener("change", (event) => {
-    if (event.target.id !== "tree-find" || !event.target.value) return;
-    tree = trees.find((t) => t.Nodes.some((n) => n.Item === event.target.value));
-    choose(tree.Nodes.find((n) => n.Item === event.target.value).Id);
-    event.target.value = "";
+  const goTo = (item) => {
+    tree = trees.find((t) => t.Nodes.some((n) => n.Item === item));
+    choose(tree.Nodes.find((n) => n.Item === item).Id);
     draw();
+  };
+  // A whole name, typed or picked from the list, jumps at once; part of one does on Enter.
+  page.addEventListener("input", (event) => {
+    if (event.target.id !== "tree-find") return;
+    const found = all.find(([, name]) => name.toLowerCase() === event.target.value.trim().toLowerCase());
+    if (found) goTo(found[0]);
+  });
+  page.addEventListener("change", (event) => {
+    const words = event.target.id === "tree-find" ? event.target.value.trim().toLowerCase() : "";
+    if (!words || all.some(([, name]) => name.toLowerCase() === words)) return;
+    const found = all.find(([, name]) => name.toLowerCase().startsWith(words)) ?? all.find(([, name]) => name.toLowerCase().includes(words));
+    if (found) { event.target.value = found[1]; goTo(found[0]); }
+    else $("#tree-picked").textContent = "No item in the tech tree matches that.";
   });
   draw();
 }

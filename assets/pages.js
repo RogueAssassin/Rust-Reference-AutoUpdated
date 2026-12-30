@@ -181,7 +181,7 @@ export async function renderSyncLog() {
     ${updateTabs()}
     ${history.length ? `<section class="panel"><h2>Changed figures</h2><p class="note">Vehicles, camera codes, recipes, electricity, loot and skins.</p>${history.slice(0, 30).map((h) => `<details><summary>${esc(when(h.date))}: ${num(h.total)} in ${esc(h.name)}</summary><ul class="boosts">${h.changes.map(([what, from, to]) => `<li><b>${esc(what)}</b>: ${from === null ? `new, ${esc(to)}` : to === null ? `removed (was ${esc(from)})` : `${esc(from)} → ${esc(to)}`}</li>`).join("")}</ul></details>`).join("")}</section>` : ""}
     ${syncGroups(log).map(([at, entries], index) => `
-      <details class="change" ${index === 0 ? "open" : ""}>
+      <details class="change" ${index === 0 && innerWidth > 700 ? "open" : ""}>
         <summary><h2>${esc(when(at))}</h2><small>${esc(ago(at))}</small>${deltas(sumTotals(entries))}</summary>
         ${entries.map((entry) => `
           <section>
