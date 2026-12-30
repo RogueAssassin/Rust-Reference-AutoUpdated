@@ -1,6 +1,6 @@
 import { atlas, core, esc, link, num } from "./data.js";
 import { state } from "./state.js";
-import { duration, panel } from "./markup.js";
+import { duration, named, panel } from "./markup.js";
 import { table } from "./weapons.js";
 import { show } from "./app.js";
 
@@ -24,7 +24,7 @@ export async function renderPuzzles() {
   const [data] = await Promise.all([atlas("monuments", { groups: [] }), core]);
   if (state.tab !== "puzzles") return;
   const rows = data.groups.flatMap((g) => g.monuments).filter((m) => m.puzzle).map((m) => [
-    `<a href="${link("monuments", m.id)}">${esc(m.name)}</a> <small class="note">${esc(m.prefab)}</small>`,
+    `<a href="${link("monuments", m.id)}">${named(m.name)}</a> <small class="note">${esc(m.prefab)}</small>`,
     ...CARDS.map(([key]) => (m.puzzle[key] ? num(m.puzzle[key]) : "—")),
     m.puzzle.fuses ? num(m.puzzle.fuses) : "—",
     m.puzzle.reset ? duration(m.puzzle.reset) : "—",
