@@ -13,7 +13,7 @@ export const table = (head, rows, extra = "") => `<div class="yields ${extra}"><
 const decimal = (n, places = 1) => num(Math.round(n * 10 ** places) / 10 ** places);
 
 /** Weapons players can hold, with their usual ammo. */
-function weaponList() {
+export function weaponList() {
   const { weapons = {}, ammo = {} } = lookup.arsenal;
   return Object.entries(weapons).flatMap(([name, weapon]) => {
     const item = lookup.items.get(name);

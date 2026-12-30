@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { diffDataset, imageUrl, isWipeDay, nextWipe, wipeTime, rawCost, recycleOutput, raidHits, RAID_TOOLS, compatibleAmmo, weaponStats, upkeepShare, upkeepBrackets, upkeepGroup, smelt, canCook, shopList, wipeDates, craftBind, crossbreed, geneScore, planBreeding, crossbreedInOrder, plantingOrder, planRoute, unlockPath, slug, cameraGroups, powerPlan, boostText, mergeRecipes, isAnimal, livestockOdds, livestockPairs, raidPlan } from "../assets/shared.mjs";
+import { diffDataset, imageUrl, isWipeDay, nextWipe, wipeTime, rawCost, recycleOutput, raidHits, RAID_TOOLS, compatibleAmmo, weaponStats, upkeepShare, upkeepBrackets, upkeepGroup, smelt, canCook, shopList, wipeDates, craftBind, crossbreed, geneScore, planBreeding, crossbreedInOrder, plantingOrder, planRoute, unlockPath, slug, cameraGroups, powerPlan, boostText, mergeRecipes, isAnimal, livestockOdds, livestockPairs, raidPlan, catchShares, slotOdds } from "../assets/shared.mjs";
 import { readGenes } from "../assets/genescan.mjs";
 import { parseSkins, fetchSkins, splitSkins, uniqueSkins } from "../scripts/skins.mjs";
 import { addHistory, changes } from "../scripts/history.mjs";
@@ -308,4 +308,23 @@ test("a raid path adds up, and mixes the cheapest explosive for each piece", () 
   assert.equal(totals.small.sulfur, 210);
   assert.deepEqual(cheapest.use, { big: 4, small: 1 });
   assert.equal(cheapest.sulfur, 130);
+});
+
+test("catch shares cover only what fits the water, bait and depth, and add up", () => {
+  const fish = (Item, more) => ({ Item, Chance: 1, Tag: -1, MinBait: 0, MaxBait: 0, MinDepth: 0, MaxDepth: 0, ...more });
+  const all = [fish("sea", { Tag: 4 }), fish("river", { Tag: 2 }), fish("deep", { Tag: 4, MinDepth: 5 }), fish("picky", { MinBait: 9 }), fish("junk", { Chance: 0.2, MaxBait: 2 })];
+  assert.deepEqual(catchShares(all, 4, 0, 1).map((s) => s.item), ["sea", "junk"]);
+  const shares = catchShares(all, 4, 0, 10);
+  assert.ok(Math.abs(shares.reduce((sum, s) => sum + s.share, 0) - 1) < 1e-9);
+  // Two sure fish share alike; a one-in-five catch gets less than either.
+  assert.ok(Math.abs(shares[0].share - shares[1].share) < 1e-9 && shares[2].share < shares[1].share);
+  assert.deepEqual(catchShares([], 4, 0, 0), []);
+});
+
+test("slot odds come from the faces on the reels", () => {
+  const Faces = [1, 3, ...Array(14).fill(0)];
+  const odds = slotOdds({ Stops: 8, Faces, Triples: [{ Faces: [1, 1, 1], Amount: 64 }], Singles: [{ Face: 0, Amount: 8 }] });
+  assert.equal(odds.triples[0].chance, (3 / 8) ** 3);
+  assert.equal(odds.singles[0].chance, 1 / 8);
+  assert.equal(odds.average, 64 * (3 / 8) ** 3 + 3 * 8 * (1 / 8));
 });

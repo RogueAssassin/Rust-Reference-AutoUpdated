@@ -11,6 +11,11 @@ export const FLATTEN = {
     ...grades.map((g) => [g.Name, `${g.Health} health, ${list(g.Cost.map((c) => `${c.Amount} ${c.Item}`))}`]),
     ...blocks.map((b) => [b.Prefab.split("/").at(-1).replace(".prefab", ""), `${b.Health}x health, ${b.Cost}x cost`]),
   ],
+  gathering: ({ nodes = [], pickups = [] }) => [...new Map([...nodes, ...pickups].map((n) => [n.Prefab.split("/").at(-1).replace(".prefab", ""),
+    list(Object.entries(n.Yield).map(([item, amount]) => `${amount} ${item}`))]))],
+  odds: ({ fish = [], slots }) => [...fish.map((f) => [f.Item, `chance ${f.Chance}, bait ${f.MinBait} to ${f.MaxBait || "any"}`]),
+    ...(slots?.Triples ?? []).map((t, i) => [`slot line ${i + 1}`, `${t.Amount} scrap`])],
+  events: ({ vehicles = [] }) => vehicles.map((v) => [v.Name, `${v.Health} health, ${v.Crates} crates`]),
   cameras: (rows) => {
     const places = new Map();
     for (const { Place, Code } of rows) places.set(Place, [...(places.get(Place) ?? []), Code]);

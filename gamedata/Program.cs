@@ -33,6 +33,9 @@ var power = Optional("Electricity", () => World.Power(paths, items, game, code))
 var recipes = Optional("Recipes", () => World.Recipes(game, paths, items));
 var livestock = Optional("Livestock", () => Livestock.Read(game, paths, items, code));
 var building = Optional("Building", () => Building.Read(game, paths, items));
+var gathering = Optional("Gathering", () => Outdoors.Gathering(game, paths));
+var odds = Optional("Odds", () => Outdoors.Odds(game, paths, items));
+var events = Optional("Events", () => Outdoors.Events(game, paths, code));
 var animals = Optional("Animals", () => Animals.Read(game, paths, items));
 
 Directory.CreateDirectory(output);
@@ -57,6 +60,9 @@ Save("power", power, power.Count);
 Save("recipes", recipes, recipes.Count);
 Save("livestock", livestock, livestock.Count);
 Save("building", building, building.Count);
+Save("gathering", gathering, gathering.Count);
+Save("odds", odds, odds.Count);
+Save("events", events, events.Count);
 Save("animals", animals, animals.Count);
 return 0;
 

@@ -773,3 +773,37 @@ export function livestockPairs(herd, wild, mutation = 0) {
   return herd.filter((a) => a.sex === "f").flatMap((mother) => herd.filter((a) => a.sex === "m").map((father) => ({ mother, father, odds: livestockOdds(mother, father, wild, mutation) })))
     .sort((a, b) => b.odds.quality - a.odds.quality || b.odds.allGood - a.odds.allGood);
 }
+
+/**
+ * Each catch's share of the bites in one kind of water. The game walks its fish from a random start and takes the
+ * first that fits and passes its roll; averaged over the order, one with roll p is taken p * ∫0..1 Π(1 - q t) dt
+ * of the time, q being the others' rolls.
+ */
+export function catchShares(fish, water, bait, depth) {
+  const fits = fish.filter((f) => f.MinBait <= bait && (f.MaxBait <= 0 || bait <= f.MaxBait) && (f.Tag === -1 || (f.Tag & water) !== 0)
+    && ((water & 4) === 0 || ((f.MinDepth <= 0 || depth >= f.MinDepth) && (f.MaxDepth <= 0 || depth <= f.MaxDepth))));
+  const rolls = fits.map((f) => Math.min(1, Math.max(0, f.Chance + bait * 0.03)));
+  const STEPS = 200; // Simpson's rule
+  const taken = rolls.map((p, i) => {
+    let sum = 0;
+    for (let step = 0; step <= STEPS; step++) {
+      const t = step / STEPS;
+      const none = rolls.reduce((all, q, j) => (j === i ? all : all * (1 - q * t)), 1);
+      sum += none * (step === 0 || step === STEPS ? 1 : step % 2 ? 4 : 2);
+    }
+    return (p * sum) / (3 * STEPS);
+  });
+  const total = taken.reduce((sum, n) => sum + n, 0);
+  return total ? fits.map((f, i) => ({ item: f.Item, share: taken[i] / total })).sort((a, b) => b.share - a.share) : [];
+}
+
+/** A slot machine's average payout per spin and the chance of each winning line, from the faces on its reels. */
+export function slotOdds({ Stops, Faces, Triples, Singles }) {
+  // Stops past the last face count as face 15, as the game has it.
+  const weights = Faces.map((w, i) => (i === 15 ? Stops - Faces.slice(0, 15).reduce((sum, n) => sum + n, 0) : w));
+  const chance = (face) => (weights[face] ?? 0) / Stops;
+  const triples = Triples.map((t) => ({ amount: t.Amount, chance: t.Faces.reduce((all, face) => all * chance(face), 1) })).sort((a, b) => a.amount - b.amount);
+  const singles = Singles.map((s) => ({ amount: s.Amount, chance: chance(s.Face) }));
+  const average = triples.reduce((sum, t) => sum + t.amount * t.chance, 0) + singles.reduce((sum, s) => sum + 3 * s.amount * s.chance, 0);
+  return { triples, singles, average };
+}

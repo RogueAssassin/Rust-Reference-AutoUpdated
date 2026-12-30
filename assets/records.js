@@ -3,10 +3,12 @@ import { gallery, skinsOf, steamSkins } from "./skins.js";
 import { $, atlas, core, esc, firstSeen, images, keyOf, link, load, lookup, num, timeline } from "./data.js";
 import { VIEWS, folderOf, isNew, isUpdated, lootName, special } from "./datasets.js";
 import { SITE, describe, lastList, search, state } from "./state.js";
-import { amount, breakable, chipGrid, copyButton, craftingPanel, duration, icon, kv, panel, pathText, percent, pill, prefabLink, rawPanel, recyclingPanel, text, yesNo } from "./markup.js";
+import { amount, breakable, chipGrid, copyButton, craftingPanel, duration, icon, picture, kv, panel, pathText, percent, pill, prefabLink, rawPanel, recyclingPanel, text, yesNo } from "./markup.js";
 import { raidingPanel } from "./raiding.js";
 import { puzzlePanel } from "./puzzles.js";
 import { combatPanel } from "./weapons.js";
+import { EFFECTS, PROTECTION } from "./stats.js";
+import { ratesBar, scaled } from "./rates.js";
 import { shopPanel } from "./shops.js";
 import { plainDay, shortDay } from "./pages.js";
 import { rememberHash, show } from "./app.js";
@@ -60,8 +62,6 @@ export function selectSubtab(button, focus = false) {
 }
 
 // Index in the game's damage list -> what players call it.
-const PROTECTION = [[9, "Projectile"], [10, "Melee"], [14, "Bite"], [17, "Radiation"], [18, "Cold"], [16, "Explosion"], [21, "Arrow"], [20, "Electric shock"], [12, "Fall"]];
-const EFFECTS = ["Calories", "Hydration", "Heart rate", "Poison", "Radiation", "Bleeding", "Health", "Health over time"];
 const signed = (n) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${num(Math.abs(n))}`;
 /** [what, how much] for each thing eating, drinking or using an item does. */
 export const effectRows = (effects) => effects.map((e) => [EFFECTS[e.type] ?? `Effect ${e.type}`, `${signed(e.amount)}${e.time ? ` over ${duration(e.time)}` : ""}`]);
@@ -83,7 +83,7 @@ function statPanels(stats) {
   ].filter(Boolean).join("");
 }
 
-const dropRow = (href, picture, title, code, drop, extra = "") => `<a class="drop" href="${href}">${picture}<span class="drop-name"><b>${title}</b><small>${esc(code)}</small></span><span class="drop-amount">×${amount(drop)}${extra}</span>${meter(drop.chance)}<b class="drop-chance">${percent(drop.chance)}</b></a>`;
+const dropRow = (href, picture, title, code, drop, extra = "") => `<a class="drop" href="${href}">${picture}<span class="drop-name"><b>${title}</b><small>${esc(code)}</small></span><span class="drop-amount">×${amount(extra || lookup.items.get(drop.item)?.Stack === 1 ? drop : { min: scaled(drop.min, "loot"), max: scaled(drop.max, "loot") })}${extra}</span>${meter(drop.chance)}<b class="drop-chance">${percent(drop.chance)}</b></a>`;
 const LOOT_NOTE = '<p class="note">Chance of seeing the item at least once per container or NPC, worked out from the game\'s loot weights. Servers with loot plugins will differ.</p>';
 
 function lootDetail(record) {
@@ -95,12 +95,12 @@ function lootDetail(record) {
     quick: [
       ["Prefab ID", text(record.id), record.id],
       ["Possible drops", num(record.drops.length)],
-      ["Scrap", record.scrap ? num(record.scrap) : "None"],
+      ["Scrap", record.scrap ? num(scaled(record.scrap, "loot")) : "None"],
       record.refresh && ["Refills every", text(`${duration(record.refresh[0])} to ${duration(record.refresh[1])}`.replace(/ 0s/g, ""))],
       entity && ["Entity", `<a href="${link("entities", entity)}">Open</a>`],
     ],
     sections: [
-      ["drops", `Drops ${record.drops.length}`, panel("Drops", (record.drops.length ? LOOT_NOTE : '<p class="note">This container has no random loot of its own.</p>') + `<div class="drops">${record.drops.map((d) => {
+      ["drops", `Drops ${record.drops.length}`, panel("Drops", ratesBar() + (record.drops.length ? LOOT_NOTE : '<p class="note">This container has no random loot of its own.</p>') + `<div class="drops">${record.drops.map((d) => {
         const item = lookup.items.get(d.item);
         return dropRow(link("items", d.item), icon(d.item, "sm", item?.DisplayName), esc(item?.DisplayName ?? d.item), d.item, d, d.blueprint ? " blueprint" : "");
       }).join("")}</div>`)],
@@ -125,7 +125,7 @@ function monumentDetail(record) {
       ["Group", text(record.group)],
     ],
     sections: [
-      ["overview", "Overview", panel("What's there", record.contents.length ? `<div class="pills">${record.contents.map(contentPill).join("")}</div>` : '<p class="note">Nothing listed for this one.</p>') + puzzlePanel(record)],
+      ["overview", "Overview", panel("What's there", picture(record.name, null, "xl") + (record.contents.length ? `<div class="pills">${record.contents.map(contentPill).join("")}</div>` : '<p class="note">Nothing listed for this one.</p>')) + puzzlePanel(record)],
       ["json", "JSON", rawPanel(record, [["monuments.json", "data/atlas/monuments.json"]])],
     ],
   });
@@ -174,7 +174,7 @@ function itemDetail(item, tab, stats, loot) {
     quick: [
       ["Item ID", text(item.Id), item.Id],
       ["Shortname", text(short), short],
-      ["Stack size", num(item.Stack)],
+      ["Stack size", scaled(item.Stack, "stack") === item.Stack ? num(item.Stack) : `${num(scaled(item.Stack, "stack"))} (base ${num(item.Stack)})`],
       ["Category", text(categoryName(item.Category))],
       ["Rarity", text(rarityName(item.Rarity))],
       ["Craftable", yesNo(bp?.UserCraftable)],
@@ -199,7 +199,7 @@ function itemDetail(item, tab, stats, loot) {
       combatPanel(short) && ["combat", "Stats", combatPanel(short)],
       raidingPanel(short) && ["raiding", "Raiding", raidingPanel(short)],
       shopPanel(short) && ["shops", "Shops", shopPanel(short)],
-      foundIn.length && ["found", `Found in ${foundIn.length}`, panel("Containers that can drop this", LOOT_NOTE + `<div class="drops">${foundIn.map(({ table, drop }) =>
+      foundIn.length && ["found", `Found in ${foundIn.length}`, panel("Containers that can drop this", ratesBar() + LOOT_NOTE + `<div class="drops">${foundIn.map(({ table, drop }) =>
         dropRow(link("loot", table.id), "", esc(lootName(table)), `${table.name} · ${folderOf(table.path)}`, drop, drop.blueprint ? " blueprint" : "")).join("")}</div>`)],
       usedIn.length && ["used", `Used to craft ${usedIn.length}`, panel(`Items made with ${item.DisplayName || short}`, chipGrid(usedIn))],
       looks.length && ["skins", `Skins ${looks.length}`, panel("Skins", gallery(short, looks))],

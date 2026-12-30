@@ -286,15 +286,22 @@ h3 + .note { margin-bottom: 10px; }
 .creatures td .strip { align-items: center; justify-content: flex-end; height: auto; margin: 0; }
 .creatures td .strip > * { width: 28px; height: 28px; }
 .creatures td .strip span { width: auto; color: var(--muted); }
+.named { display: inline-flex; align-items: center; gap: 10px; vertical-align: middle; text-align: left; }
+.named small { display: block; }
+img.icon.xl[src^="assets/world/"] { display: block; width: 240px; height: 240px; max-width: 100%; margin-bottom: 14px; }
+.rates { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin-bottom: 12px; }
+.rates .note { flex-basis: 100%; margin: 0; }
+.rates input { width: 110px; }
 /* On a phone each creature is a block of its own, so the harvest keeps its pictures and the full width. */
 @media (max-width: 560px) {
   .creatures thead { display: none; }
   .creatures table, .creatures tbody, .creatures tr, .yields.creatures th, .yields.creatures td { display: block; }
   .creatures tr { padding: 10px 0; border-bottom: 1px solid color-mix(in srgb, var(--muted) 22%, transparent); }
   .yields.creatures th, .yields.creatures td { border: 0; padding: 2px 0; text-align: left; }
-  .creatures td:nth-child(2)::before { content: "Health "; color: var(--muted); font-weight: 400; }
+  .creatures:not(.gathering) td:nth-child(2)::before { content: "Health "; color: var(--muted); font-weight: 400; }
   .creatures td .yield-list, .creatures td .strip { justify-content: flex-start; }
   .yields.stats.creatures a > .icon { display: block; }
+  .creatures.kills td:nth-child(3)::before { content: "Body hits "; color: var(--muted); font-weight: 400; }
   .building td:nth-child(3)::before { content: "Cost"; color: var(--muted); font-weight: 400; }
   .building td:nth-child(4)::before { content: "Upkeep a day"; color: var(--muted); font-weight: 400; }
 }

@@ -15,6 +15,9 @@ The source of [api.roguegaming.com.au](https://api.roguegaming.com.au/): a searc
 - **Tech tree**: each workbench's tree, with the unlock path and cost of any item.
 - **Vehicles**: health, seats, fuel use and the explosives needed to destroy each one.
 - **Building**: health, cost and daily upkeep of every building piece in each grade.
+- **Gathering, odds and events**: ore node, tree and pickup yields, fishing and gambling odds, the event vehicles and radiation.
+- **Compare items** side by side, and switch between the game's base figures and a server's rates.
+- **Pictures of the world**: add your own screenshots with `node scripts/world-pictures.mjs FOLDER`; `--list --site URL` shows what is still missing.
 - **Animals and NPCs**: health, what each animal's body gives when harvested, and the loot NPCs carry.
 - **CCTV codes**: the camera codes at each monument.
 - **Electricity**: the load of what you wire up, the generators it needs and how long each battery lasts.
@@ -42,7 +45,7 @@ Everything is plain JSON (CORS enabled, no key).
 | `api/v1/blueprints.json` | Blueprints with ingredients as shortname references |
 | `data/current/{dataset}.json` | Full datasets (`items`, `blueprints`, `entities`, `prefabs`, `convars`, `commands`) |
 | `data/metadata.json` | Counts, SHA-256 hashes and change timestamps per dataset |
-| `data/atlas/{file}.json` | `loot`, `stats`, `recyclers`, `raid`, `arsenal`, `industry`, `shops`, `techtree`, `vehicles`, `animals`, `building`, `cameras`, `power`, `recipes`, `livestock`, `skins/{item}`, `timeline`, `branches` and `monuments` |
+| `data/atlas/{file}.json` | `loot`, `stats`, `recyclers`, `raid`, `arsenal`, `industry`, `shops`, `techtree`, `vehicles`, `animals`, `building`, `gathering`, `odds`, `events`, `cameras`, `power`, `recipes`, `livestock`, `skins/{item}`, `timeline`, `branches` and `monuments` |
 | `data/versions.json` | Current Rust server, Oxide and Carbon versions with release dates |
 | `data/changelog.json` | Records added, removed and changed by each sync |
 | `data/images.json` | Picture URL templates and the items that need the fallback host or have no picture |
