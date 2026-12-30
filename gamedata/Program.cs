@@ -37,6 +37,7 @@ var gathering = Optional("Gathering", () => Outdoors.Gathering(game, paths));
 var odds = Optional("Odds", () => Outdoors.Odds(game, paths, items));
 var events = Optional("Events", () => Outdoors.Events(game, paths, code));
 var animals = Optional("Animals", () => Animals.Read(game, paths, items));
+var vendors = Optional("Vendors", () => Vendors.Read(game, paths, items));
 
 Directory.CreateDirectory(output);
 Save("items", items.All, items.All.Count);
@@ -64,6 +65,7 @@ Save("gathering", gathering, gathering.Count);
 Save("odds", odds, odds.Count);
 Save("events", events, events.Count);
 Save("animals", animals, animals.Count);
+Save("vendors", vendors, vendors.Count);
 return 0;
 
 void Save(string name, object value, int count)

@@ -10,6 +10,7 @@ import { combatPanel } from "./weapons.js";
 import { EFFECTS, PROTECTION } from "./stats.js";
 import { ratesBar, scaled } from "./rates.js";
 import { shopPanel } from "./shops.js";
+import { peoplePanel } from "./vendors.js";
 import { plainDay, shortDay } from "./pages.js";
 import { rememberHash, show } from "./app.js";
 
@@ -125,7 +126,7 @@ function monumentDetail(record) {
       ["Group", text(record.group)],
     ],
     sections: [
-      ["overview", "Overview", panel("What's there", picture(record.name, null, "xl") + (record.contents.length ? `<div class="pills">${record.contents.map(contentPill).join("")}</div>` : '<p class="note">Nothing listed for this one.</p>')) + puzzlePanel(record)],
+      ["overview", "Overview", panel("What's there", picture(record.name, null, "xl") + (record.contents.length ? `<div class="pills">${record.contents.map(contentPill).join("")}</div>` : '<p class="note">Nothing listed for this one.</p>')) + peoplePanel(lookup.vendors, record.name) + puzzlePanel(record)],
       ["json", "JSON", rawPanel(record, [["monuments.json", "data/atlas/monuments.json"]])],
     ],
   });
@@ -268,11 +269,12 @@ export async function renderRecord() {
   // Data that is already here shows at once, without a flash of "Loading…".
   const waiting = setTimeout(() => { if (state.tab === tab && state.key === key) show(`${crumbs(tab, key)}<p class="loading" role="status">Loading…</p>`, true); }, 120);
   const hasStats = tab === "items" || tab === "blueprints", hasLoot = hasStats || tab === "entities" || tab === "prefabs";
-  const [records, , stats, loot, recyclers, raid, arsenal, shops, skins] = await Promise.all([load(tab), core, hasStats ? atlas("stats", {}) : {}, hasLoot ? load("loot").catch(() => []) : [], hasStats ? atlas("recyclers", {}) : {}, hasStats ? atlas("raid", {}) : {}, hasStats ? atlas("arsenal", {}) : {}, hasStats ? atlas("shops", []) : [], hasStats ? steamSkins(key) : []]).finally(() => clearTimeout(waiting));
+  const [records, , stats, loot, recyclers, raid, arsenal, shops, skins, vendors] = await Promise.all([load(tab), core, hasStats ? atlas("stats", {}) : {}, hasLoot ? load("loot").catch(() => []) : [], hasStats ? atlas("recyclers", {}) : {}, hasStats ? atlas("raid", {}) : {}, hasStats ? atlas("arsenal", {}) : {}, hasStats ? atlas("shops", []) : [], hasStats ? steamSkins(key) : [], tab === "monuments" ? atlas("vendors", []) : []]).finally(() => clearTimeout(waiting));
   lookup.recyclers = recyclers;
   lookup.raid = raid;
   lookup.arsenal = arsenal;
   lookup.shops = shops;
+  lookup.vendors = vendors;
   if (state.tab !== tab || state.key !== key) return;
   const record = records.find((r) => keyOf(tab, r) === key);
   if (!record && tab === "entities") {
