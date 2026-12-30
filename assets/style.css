@@ -286,6 +286,9 @@ h3 + .note { margin-bottom: 10px; }
 .creatures td .strip { align-items: center; justify-content: flex-end; height: auto; margin: 0; }
 .creatures td .strip > * { width: 28px; height: 28px; }
 .creatures td .strip span { width: auto; color: var(--muted); }
+.rates { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin-bottom: 12px; }
+.rates .note { flex-basis: 100%; margin: 0; }
+.rates input { width: 110px; }
 /* On a phone each creature is a block of its own, so the harvest keeps its pictures and the full width. */
 @media (max-width: 560px) {
   .creatures thead { display: none; }
@@ -295,6 +298,7 @@ h3 + .note { margin-bottom: 10px; }
   .creatures td:nth-child(2)::before { content: "Health "; color: var(--muted); font-weight: 400; }
   .creatures td .yield-list, .creatures td .strip { justify-content: flex-start; }
   .yields.stats.creatures a > .icon { display: block; }
+  .creatures.kills td:nth-child(3)::before { content: "Body hits "; color: var(--muted); font-weight: 400; }
   .building td:nth-child(3)::before { content: "Cost"; color: var(--muted); font-weight: 400; }
   .building td:nth-child(4)::before { content: "Upkeep a day"; color: var(--muted); font-weight: 400; }
 }

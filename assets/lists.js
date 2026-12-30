@@ -4,6 +4,7 @@ import { SORTS, VIEWS, folderOf } from "./datasets.js";
 import { AUTO_BATCHES, BATCH, SITE, describe, lastList, listHash, listMemory, listing, matches, search, setListing, state, suggestion } from "./state.js";
 import { breakable, duration, icon, pill } from "./markup.js";
 import { contentPill, freshPill } from "./records.js";
+import { scaled } from "./rates.js";
 import { SEARCH_ICON } from "./home.js";
 import { day, shortDay } from "./pages.js";
 import { markNav, restoring, show } from "./app.js";
@@ -21,7 +22,7 @@ const CARDS = {
   entities: (r) => ({ code: r.ID, path: folderOf(r.Path), pills: describePrefab(r) }),
   loot: (r) => ({
     code: r.name, path: folderOf(r.path), strip: r.drops.slice(0, 7).map((d) => d.item),
-    pills: [[r.drops.length === 1 ? "1 drop" : `${num(r.drops.length)} drops`], ...(r.scrap ? [[`${num(r.scrap)} scrap`]] : [])],
+    pills: [[r.drops.length === 1 ? "1 drop" : `${num(r.drops.length)} drops`], ...(r.scrap ? [[`${num(scaled(r.scrap, "loot"))} scrap`]] : [])],
   }),
   prefabs: (r) => ({ code: r.ID, path: folderOf(r.Path), pills: describePrefab(r) }),
 };

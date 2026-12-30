@@ -32,7 +32,9 @@ static class Animals
                 harvest = [.. new[] { "containedItems.Array", "finishBonus.Array" }.SelectMany(list => dispenser[list].Children)
                     .Select(c => (Item: game.Follow(dead.File, c["itemDef"]) is { } definition ? game.Read(definition)["shortname"].AsString : null, Amount: Json.Number(c["amount"])))
                     .Where(c => c.Item is not null).GroupBy(c => c.Item!).Select(g => (object)new { Item = g.Key, Amount = g.Sum(c => c.Amount) })];
-            found.Add(new { Name = name, Group = group, Prefab = path, Health = Json.Number(body["startHealth"]), Harvest = harvest });
+            var protection = game.Follow(at.File, body["baseProtection"]) is { } armour
+                ? game.Read(armour)["amounts.Array"].Children.Select(Json.Number).ToArray() : null;
+            found.Add(new { Name = name, Group = group, Prefab = path, Health = Json.Number(body["startHealth"]), Protection = protection, Harvest = harvest });
         }
         return found;
     }

@@ -30,6 +30,10 @@ sealed class GameCode
         return name is null or "None" ? null : name;
     }
 
+    /// <summary>The strength of each radiation zone level, from the constants in Radiation.GetRadiation.</summary>
+    public float[] Radiation() => module.GetType("Radiation")?.Methods.FirstOrDefault(m => m.Name == "GetRadiation")?.Body.Instructions
+        .Where(i => i.OpCode == OpCodes.Ldc_R4).Select(i => (float)i.Operand).Where(n => n > 1).ToArray() ?? [];
+
     // ---------- electricity ----------
 
     public bool IsA(string type, string parent)
