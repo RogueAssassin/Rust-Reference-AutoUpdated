@@ -18,10 +18,10 @@ import { imageUrl } from "../assets/shared.mjs";
 import { news } from "./news.mjs";
 import { dropOldBranches, pendingBranches, readBranch, tidyGameFolder } from "../scripts/gamefiles.mjs";
 import { downloadPictures, gamePictures, pendingPictures, steamAccount } from "../scripts/gamepictures.mjs";
-import { fetchSkins, splitSkins } from "../scripts/skins.mjs";
+import { fetchSkins, splitSkins, uniqueSkins } from "../scripts/skins.mjs";
 import { addHistory, changes } from "../scripts/history.mjs";
 import { fetchVersions } from "../scripts/versions.mjs";
-import { fileNames, MAX_BYTES, SAFE_NAME, syncPictures } from "./pictures.mjs";
+import { fileNames, MAX_BYTES, SAFE_NAME, syncPictures, lookAlikes } from "./pictures.mjs";
 
 const APP = join(dirname(fileURLToPath(import.meta.url)), "..");
 if (!process.env.SITE_DIR) throw new Error("Set SITE_DIR to the site's folder, such as /var/www/rust.example.com");
@@ -92,12 +92,17 @@ function backup() {
   for (const old of readdirSync(folder).sort().slice(0, -KEEP_BACKUPS)) remove(join(folder, old));
 }
 
-/** Delete pictures that none of the kept releases uses. */
+/** Delete pictures that neither the server nor any of the kept releases uses. */
 function tidyPictures() {
   const used = new Set();
+  const keep = (name, hash) => { if (hash) for (const file of fileNames(name, hash)) used.add(file); };
+  // Everything wanted now, which includes the skins left out of the site as repeats.
+  for (const [name, { hash }] of Object.entries(readJson(indexPath, {}))) keep(name, hash);
   for (const release of readdirSync(RELEASES)) {
     const { local = {} } = readJson(join(RELEASES, release, "data/images.json"), {});
-    for (const [name, hash] of Object.entries(local)) for (const file of fileNames(name, hash)) used.add(file);
+    for (const [name, hash] of Object.entries(local)) keep(name, hash);
+    const skins = join(RELEASES, release, "data/atlas/skins");
+    if (existsSync(skins)) for (const file of readdirSync(skins)) if (file !== "index.json") for (const { id, p } of readJson(join(skins, file), [])) keep(`skin-${id}`, p);
   }
   for (const file of readdirSync(PICTURES)) if (!used.has(file)) remove(join(PICTURES, file));
 }
@@ -303,12 +308,18 @@ const published = { missing: images.missing ?? [] };
 published.local = Object.fromEntries([...wanted.keys()]
   .filter((name) => index[name]?.hash && fileNames(name, index[name].hash).every((file) => existsSync(join(PICTURES, file)))).map((name) => [name, index[name].hash]));
 published.missing = published.missing.filter((name) => !published.local[name]);
-writeFileSync(join(WORK, "data/images.json"), JSON.stringify(published));
 // Pages load only their own item's skins. The full list stays in the server's copy.
-const split = splitSkins(skins, published.local);
+// A skin with no picture is not shown, so it must not stand in for a copy that has one.
+const all = readJson(join(WORK, "data/current/items.json"), []);
+const unique = uniqueSkins(skins.filter((skin) => published.local[`skin-${skin.id}`]), all);
+const copied = await lookAlikes(unique, all, (name) => published.local[name] && join(PICTURES, fileNames(name, published.local[name])[1]));
+const split = splitSkins(unique.filter((skin) => !copied.has(skin.id)), published.local);
 mkdirSync(join(WORK, "data/atlas/skins"), { recursive: true });
 writeJson(join(WORK, "data/atlas/skins/index.json"), split.index);
 for (const [item, list] of Object.entries(split.files)) writeFileSync(join(WORK, "data/atlas/skins", `${item}.json`), JSON.stringify(list));
+// Each skin's picture is now named in its item's file, which keeps this one small.
+published.local = Object.fromEntries(Object.entries(published.local).filter(([name]) => !name.startsWith("skin-")));
+writeFileSync(join(WORK, "data/images.json"), JSON.stringify(published));
 remove(join(WORK, "data/atlas/skins.json"));
 // Counted from the folders too, so a lost state file never reuses the number of the live release.
 const build = Math.max(state.build, ...readdirSync(RELEASES).map(Number).filter(Number.isInteger)) + 1;

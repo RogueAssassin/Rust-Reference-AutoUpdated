@@ -12,8 +12,13 @@ import { show } from "./app.js";
  * server downloads those (see server/README.md).
  */
 export function skinsOf(base, steam) {
+  const names = (lookup.skins.get(base) ?? []).map(nameOf);
   return [
-    ...(lookup.skins.get(base) ?? []).map((short) => ({ picture: short, name: nameOf(short), href: link("items", short) })),
+    // Some of the game's skins share a name (six pairs of sunglasses), so those are numbered.
+    ...(lookup.skins.get(base) ?? []).map((short, i) => {
+      const same = names.filter((n) => n === names[i]).length > 1;
+      return { picture: short, name: same ? `${names[i]} ${names.slice(0, i + 1).filter((n) => n === names[i]).length}` : names[i], href: link("items", short) };
+    }),
     ...steam.filter((s) => s.item === base && images.local?.[`skin-${s.id}`]).map((s) => ({ picture: `skin-${s.id}`, name: s.name })),
   ];
 }
@@ -21,7 +26,10 @@ export function skinsOf(base, steam) {
 export const skinCounts = () => atlas("skins/index", {});
 /** One item's skins from Steam, as [{ id, item, name }]. */
 export async function steamSkins(base, counts) {
-  return (counts ?? await skinCounts())[base] ? (await atlas(`skins/${base}`, [])).map((s) => ({ ...s, item: base })) : [];
+  if (!(counts ?? await skinCounts())[base]) return [];
+  const [list] = await Promise.all([atlas(`skins/${base}`, []), core]); // core brings the picture index
+  for (const { id, p } of list) if (p && images.local) images.local[`skin-${id}`] = p;
+  return list.map((s) => ({ ...s, item: base }));
 }
 
 /** A large preview, and a button for each look that changes it. `list` needs at least one entry. */
@@ -47,7 +55,7 @@ export async function renderSkins() {
   if (state.tab !== "skins") return;
   const total = (base) => (lookup.skins.get(base)?.length ?? 0) + (counts[base] ?? 0);
   const bases = [...new Set([...lookup.skins.keys(), ...Object.keys(counts)])]
-    .filter((base) => lookup.items.has(base) && (counts[base] || !lookup.items.get(base).Hidden) && total(base))
+    .filter((base) => lookup.items.has(base) && total(base))
     .sort((a, b) => nameOf(a).localeCompare(nameOf(b)));
   const head = '<div class="page-head"><h1>Skins</h1><p>Choose an item, then a skin, to see what it looks like.</p></div>';
   if (!bases.length) { show(`<div class="page">${head}${panel("Nothing to show", '<p class="note">No skins have been read yet.</p>')}</div>`); return; }

@@ -24,15 +24,34 @@ export function parseSkins(definitions) {
 }
 
 /**
+ * Steam's list without what the site already shows. It repeats some skins under a second ID, lists the
+ * game's own skin items again, and lists the packs those are sold in as if they were skins.
+ */
+export function uniqueSkins(skins, items = []) {
+  const key = (item, name) => `${item} ${name.toLowerCase().replace(/[^a-z0-9]/g, "")}`;
+  // An item's own name is the item itself, which the page already shows as having no skin.
+  const own = new Set(items.flatMap((i) => [key(i.ShortName, i.DisplayName), ...(i.RedirectOf ? [key(i.RedirectOf.ShortName, i.DisplayName)] : [])]));
+  const sold = new Set(items.map((i) => i.SteamStoreItem?.Id).filter(Boolean));
+  const kept = new Map();
+  // The lowest ID is the first listing, and the one with the proper picture.
+  for (const skin of [...skins].sort((a, b) => a.id - b.id)) {
+    const at = key(skin.item, skin.name);
+    if (!own.has(at) && !sold.has(skin.id) && !kept.has(at)) kept.set(at, skin);
+  }
+  return skins.filter((skin) => kept.get(key(skin.item, skin.name)) === skin);
+}
+
+/**
  * The published form: one small file per item with the skins that have a picture here, and how many
- * each item has. Returns { "index": { item: count }, files: { item: [{ id, name }] } }.
+ * each item has. Returns { "index": { item: count }, files: { item: [{ id, name, p }] } }, where p is the
+ * picture's hash: kept here so that data/images.json, which every page loads, need not name them all.
  */
 export function splitSkins(skins, pictured) {
   const files = {};
   for (const { id, item, name } of skins) {
     // The item becomes a file name.
     if (!pictured[`skin-${id}`] || !/^[a-z0-9_-][a-z0-9._-]*$/i.test(item)) continue;
-    (files[item] ??= []).push({ id, name });
+    (files[item] ??= []).push({ id, name, p: pictured[`skin-${id}`] });
   }
   return { index: Object.fromEntries(Object.entries(files).map(([item, list]) => [item, list.length])), files };
 }
