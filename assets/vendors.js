@@ -45,8 +45,20 @@ export const personBlock = (p) => {
   const body = (role ? `<p class="note">${role}</p>` : "")
     + (p.sells.size ? table(["Buy", "Price"], [...p.sells].map(([action, scrap]) => [bought(action), price(scrap)]), "stats") : "")
     + (p.missions.size ? table(["Mission", "Reward", "Wait to repeat"], [...p.missions.values()].map(mission), "stats") : "");
-  return `<details class="shop"${p.sells.size ? " open" : ""}><summary>${named(p.name)}${summary ? ` <small>${summary}</small>` : ""}</summary>${body || '<p class="note">Talk only: the game lists nothing to buy and no missions.</p>'}</details>`;
+  return `<details class="shop"><summary>${named(p.name)}${summary ? ` <small>${summary}</small>` : ""}</summary>${body || '<p class="note">Talk only: the game lists nothing to buy and no missions.</p>'}</details>`;
 };
+
+/** Who sells a vehicle for scrap, and at which places. */
+export function sellersOf(vendors, vehicle) {
+  const found = new Map();
+  for (const v of vendors) for (const s of v.Sells) {
+    if (BUYS[s.Action]?.[0] !== vehicle || !v.Name) continue;
+    const seller = found.get(`${v.Name} ${s.Scrap}`) ?? { name: v.Name, scrap: s.Scrap, places: new Set() };
+    seller.places.add(v.Place);
+    found.set(`${v.Name} ${s.Scrap}`, seller);
+  }
+  return [...found.values()];
+}
 
 export const VENDOR_NOTE = '<p class="note">Prices and missions are the game\'s defaults. Servers and plugins can change them.</p>';
 

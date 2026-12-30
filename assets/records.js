@@ -184,6 +184,7 @@ function itemDetail(item, tab, stats, loot) {
     open: tab === "blueprints" ? "crafting" : "overview",
     sections: [
       ["overview", "Overview", `
+        ${item.Stack > 1 ? ratesBar() : ""}
         ${statPanels(stats)}
         ${panel("General", kv([
           stats?.era && ["Era", text(stats.era)],

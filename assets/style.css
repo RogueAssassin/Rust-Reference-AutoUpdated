@@ -320,7 +320,10 @@ img.icon.xl[src^="assets/world/"] { display: block; width: 240px; height: 240px;
 .cost { display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; }
 .stats td a { text-align: left; }
 .where small { display: block; }
-.shop summary { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; font-weight: 600; }
+.shop summary { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; font-weight: 600; list-style: none; }
+.shop summary::-webkit-details-marker { display: none; }
+.shop summary::before { content: "›"; color: var(--muted); transition: transform .15s; }
+.shop[open] > summary::before { transform: rotate(90deg); }
 .shop summary small { color: var(--muted); font-weight: 400; }
 .fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 180px), 1fr)); gap: 10px; margin-bottom: 14px; }
 .field span { display: block; margin-bottom: 4px; color: var(--muted); font-size: var(--fs-sm); }
