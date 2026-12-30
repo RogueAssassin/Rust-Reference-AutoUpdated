@@ -226,8 +226,6 @@ compact("loot", Object.fromEntries(Object.entries(live.loot).map(([id, { name, p
 compact("stats", live.stats);
 if (live.arsenal) compact("arsenal", live.arsenal);
 if (live.industry) compact("industry", live.industry);
-// An empty list means the machines could not be read, so the last good one stays.
-if (live.shops?.machines.length) compact("shops", shopList(live.shops.machines));
 // Kept as it was when a build's settings could not be read.
 if (Object.keys(live.recyclers).length) compact("recyclers", live.recyclers);
 if (live.techtree?.trees.length) compact("techtree", live.techtree);
@@ -238,6 +236,10 @@ if (Object.keys(live.power?.used ?? {}).length) compact("power", live.power);
 if (live.livestock?.specials?.length) compact("livestock", live.livestock);
 if (live.animals?.length) compact("animals", live.animals);
 const setting = (name) => Number(Object.values(live.convars).find((c) => c.Name === name)?.DefaultValue);
+// An empty list means the machines could not be read, so the last good one stays.
+const pricing = (name) => setting(`npcvendingmachine.${name}pricemultiplier`);
+const enabled = Object.values(live.convars).find((c) => c.Name === "npcvendingmachine.dynamicpricingenabled")?.DefaultValue;
+if (live.shops?.machines.length) compact("shops", shopList(live.shops.machines, { enabled: String(enabled).toLowerCase() === "true", start: pricing("starting"), min: pricing("minimum"), max: pricing("maximum") }));
 if (live.building?.blocks?.length) compact("building", { ...live.building, upkeep: [0, 1, 2, 3].map((i) => ({ blocks: setting(`decay.bracket_${i}_blockcount`), fraction: setting(`decay.bracket_${i}_costfraction`) })) });
 if (live.gathering?.nodes?.length) compact("gathering", live.gathering);
 if (live.odds?.fish?.length) compact("odds", live.odds);

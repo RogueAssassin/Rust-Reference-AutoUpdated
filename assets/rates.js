@@ -4,15 +4,18 @@ import { esc, num } from "./data.js";
 
 // The site shows the game's own figures until a reader picks a server's multipliers.
 const KEY = "rates";
-const BASE = { gather: 1, loot: 1, stack: 1 };
+const BASE = { gather: 1, loot: 1, stack: 1, recycle: 1, craft: 1, upkeep: 1 };
 const PRESETS = [["base", "Base game (1x)", BASE]];
-const FIELDS = [["gather", "Gathering"], ["loot", "Loot"], ["stack", "Stack size"]];
+const FIELDS = [["gather", "Gathering"], ["loot", "Loot"], ["stack", "Stack size"], ["recycle", "Recycle output"], ["craft", "Crafting speed"], ["upkeep", "Upkeep cost"]];
+// Some servers switch upkeep off; the others are never zero.
+const LEAST = { upkeep: 0 };
+const least = (key) => LEAST[key] ?? 0.1;
 
-// Only positive numbers are taken from storage: they go straight into the page.
+// Only numbers in range are taken from storage: they go straight into the page.
 const read = () => {
   try {
     const stored = JSON.parse(localStorage.getItem(KEY) ?? "{}");
-    return { custom: stored.custom === true, ...Object.fromEntries(Object.keys(BASE).flatMap((key) => (stored[key] > 0 ? [[key, Number(stored[key])]] : []))) };
+    return { custom: stored.custom === true, ...Object.fromEntries(Object.keys(BASE).flatMap((key) => (typeof stored[key] === "number" && stored[key] >= least(key) ? [[key, stored[key]]] : []))) };
   } catch { return {}; }
 };
 let chosen = read();
@@ -25,16 +28,20 @@ export function ratesBar() {
   const now = rates();
   const same = PRESETS.find(([, , preset]) => FIELDS.every(([key]) => preset[key] === now[key]));
   const value = chosen.custom ? "custom" : same?.[0] ?? "custom";
+  const changed = FIELDS.filter(([key]) => now[key] !== 1).map(([key, label]) => `${label.toLowerCase()} ${num(now[key])}x`);
   return `<div class="rates"><label class="field"><span>Server rates</span><select data-rates="preset">${[...PRESETS, ["custom", "Custom (modded server)"]].map(([id, label]) => `<option value="${id}"${id === value ? " selected" : ""}>${esc(label)}</option>`).join("")}</select></label>
-    ${value === "custom" ? FIELDS.map(([key, label]) => `<label class="field"><span>${label} ×</span><input type="number" min="0.1" max="100000" step="any" value="${now[key]}" data-rates="${key}"></label>`).join("") : ""}
-    ${FIELDS.some(([key]) => now[key] !== 1) ? `<p class="note">Showing ${num(now.gather)}x gathering, ${num(now.loot)}x loot and ${num(now.stack)}x stacks. Server plugins can differ by item.</p>` : ""}</div>`;
+    ${value === "custom" ? FIELDS.map(([key, label]) => `<label class="field"><span>${label} ×</span><input type="number" min="${least(key)}" max="100000" step="any" value="${now[key]}" data-rates="${key}"></label>`).join("") : ""}
+    ${changed.length ? `<p class="note">Showing ${changed.join(", ")}. Server plugins can differ by item.</p>` : ""}</div>`;
 }
 
 document.addEventListener("change", (event) => {
   const field = event.target.dataset?.rates;
   if (!field) return;
   if (field === "preset") chosen = event.target.value === "custom" ? { ...rates(), custom: true } : { ...PRESETS.find(([id]) => id === event.target.value)[2] };
-  else chosen = { ...rates(), custom: true, [field]: Math.min(100000, Math.max(0.1, Number(event.target.value) || 1)) };
+  else {
+    const typed = event.target.value === "" ? 1 : Number(event.target.value);
+    chosen = { ...rates(), custom: true, [field]: Math.min(100000, Math.max(least(field), Number.isFinite(typed) ? typed : 1)) };
+  }
   try { localStorage.setItem(KEY, JSON.stringify(chosen)); } catch { /* private browsing: the choice lasts until the page is closed */ }
   window.dispatchEvent(new HashChangeEvent("hashchange"));
 });

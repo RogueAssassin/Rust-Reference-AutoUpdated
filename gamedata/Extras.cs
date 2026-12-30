@@ -111,7 +111,8 @@ static class Extras
                     });
                 }
             }
-            if (offers.Count > 0) shops.Add(new { Name = data["shopName"].IsDummy ? null : data["shopName"].AsString, Prefab = path, Place = place, Offers = offers });
+            var dynamic = data["BypassDynamicPricing"] is { IsDummy: false } bypass && !bypass.AsBool;
+            if (offers.Count > 0) shops.Add(new { Name = data["shopName"].IsDummy ? null : data["shopName"].AsString, Prefab = path, Place = place, Dynamic = dynamic, Offers = offers });
         }
         return shops;
     }

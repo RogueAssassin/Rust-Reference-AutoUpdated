@@ -256,13 +256,33 @@ export const canCook = (oven, cooking) => OVEN_HEAT[oven.Temperature] > cooking.
  * The shops players can visit, from everything gamedata/ found: machines standing in a monument and the
  * travelling vendor. Identical shops of a monument's variants are listed once.
  */
-export function shopList(machines) {
+export function shopList(machines, pricing) {
   const shops = new Map();
-  for (const { Name, Prefab, Place, Offers } of machines) {
+  for (const { Name, Prefab, Place, Dynamic, Offers: listed } of machines) {
+    const Offers = Dynamic && pricing?.enabled ? listed.map((offer) => livePrice(offer, pricing)) : listed;
     const place = Place ?? (Prefab.endsWith("/npcvendingmachine_travellingvendor.prefab") ? "Travelling vendor" : null);
     if (place) shops.set(JSON.stringify([place, Name, Offers]), { place, name: Name ?? "Shop", offers: Offers });
   }
   return [...shops.values()].sort((a, b) => a.place.localeCompare(b.place) || a.name.localeCompare(b.name));
+}
+
+/**
+ * What a shop with moving prices really asks. A price paid in scrap starts at `start` times the listed one
+ * and drifts between `min` and `max`; scrap paid out for goods starts at `min`. Other offers do not move.
+ */
+export function livePrice(offer, { start, min, max }) {
+  // As the game rounds: a half goes to the even number, and nothing drops below 1.
+  const at = (value, times) => {
+    const exact = value * times, up = Math.round(exact);
+    return Math.max(1, up - exact === 0.5 && up % 2 ? up - 1 : up);
+  };
+  if (offer.Currency === "scrap") {
+    const [least, most] = offer.Price ? [offer.Price, offer.Price] : [offer.Min, offer.Max];
+    const now = at(least, start), top = at(most, start);
+    return { ...offer, Live: { Price: now === top ? `${now}` : `${now}–${top}`, Low: at(least, min), High: at(most, max) } };
+  }
+  if (offer.Item === "scrap") return { ...offer, Live: { Amount: at(offer.Amount, min), Low: at(offer.Amount, min), High: at(offer.Amount, max) } };
+  return offer;
 }
 
 /**

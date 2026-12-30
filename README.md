@@ -16,9 +16,9 @@ The source of [api.roguegaming.com.au](https://api.roguegaming.com.au/): a searc
 - **Vehicles**: health, seats, fuel use and the explosives needed to destroy each one.
 - **Building**: health, cost and daily upkeep of every building piece in each grade.
 - **Gathering, odds and events**: ore node, tree and pickup yields, fishing and gambling odds, the event vehicles and radiation.
-- **Compare items** side by side, and switch between the game's base figures and a server's rates.
+- **Compare items** side by side, and switch between the game's base figures and your server's rates for gathering, loot, stacks, recycling, crafting and upkeep.
 - **Pictures of the world**: add your own screenshots with `node scripts/world-pictures.mjs FOLDER`; `--list --site URL` shows what is still missing.
-- **Vendors and missions**: what Airwolf, the boat vendor and the mission givers offer, under their monument, with vendor prices on the vehicle pages.
+- **Vendors and missions**: what Airwolf, the boat vendor and the mission givers offer, under their monument, with vendor prices on the vehicle pages. Shop prices show where they start and how far they move over a wipe.
 - **Animals and NPCs**: health, what each animal's body gives when harvested, and the loot NPCs carry.
 - **CCTV codes**: the camera codes at each monument.
 - **Electricity**: the load of what you wire up, the generators it needs and how long each battery lasts.

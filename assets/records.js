@@ -197,7 +197,7 @@ function itemDetail(item, tab, stats, loot) {
         ]))}
         ${behaviour.length ? panel("Behaviour", kv(behaviour)) : ""}
         ${mods.length ? panel("Item mods", tags(mods)) : ""}`],
-      bp && ["crafting", "Crafting", craftingPanel(bp) + recyclingPanel(bp)],
+      bp && ["crafting", "Crafting", ratesBar() + craftingPanel(bp) + recyclingPanel(bp)],
       combatPanel(short) && ["combat", "Stats", combatPanel(short)],
       raidingPanel(short) && ["raiding", "Raiding", raidingPanel(short)],
       shopPanel(short) && ["shops", "Shops", shopPanel(short)],
