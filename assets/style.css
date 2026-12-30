@@ -282,6 +282,10 @@ h3 + .note { margin-bottom: 10px; }
 .yields a { display: flex; align-items: center; gap: 8px; min-height: 36px; }
 .yields a > :first-child { flex: none; width: 32px; height: 32px; }
 .yields small { display: block; color: var(--muted); font-weight: 400; }
+.creatures td .yield-list { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 14px; }
+.creatures td .strip { align-items: center; justify-content: flex-end; height: auto; margin: 0; }
+.creatures td .strip > * { width: 28px; height: 28px; }
+.creatures td .strip span { width: auto; color: var(--muted); }
 .raid thead a { flex-direction: column; justify-content: flex-end; align-items: flex-end; gap: 4px; }
 .raid tbody th { width: 40%; }
 .raid td.best { color: #ff7a45; }

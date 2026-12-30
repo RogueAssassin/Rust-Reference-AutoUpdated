@@ -32,6 +32,7 @@ var cameras = Optional("Camera codes", () => World.Cameras(game));
 var power = Optional("Electricity", () => World.Power(paths, items, game, code));
 var recipes = Optional("Recipes", () => World.Recipes(game, paths, items));
 var livestock = Optional("Livestock", () => Livestock.Read(game, paths, items, code));
+var animals = Optional("Animals", () => Animals.Read(game, paths, items));
 
 Directory.CreateDirectory(output);
 Save("items", items.All, items.All.Count);
@@ -54,6 +55,7 @@ Save("cameras", cameras, cameras.Count);
 Save("power", power, power.Count);
 Save("recipes", recipes, recipes.Count);
 Save("livestock", livestock, livestock.Count);
+Save("animals", animals, animals.Count);
 return 0;
 
 void Save(string name, object value, int count)
