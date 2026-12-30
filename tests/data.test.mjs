@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { diffDataset, imageUrl, isWipeDay, nextWipe, wipeTime, rawCost, recycleOutput, raidHits, RAID_TOOLS, compatibleAmmo, weaponStats, upkeepShare, upkeepBrackets, upkeepGroup, smelt, canCook, shopList, wipeDates, craftBind, crossbreed, geneScore, planBreeding, crossbreedInOrder, plantingOrder, planRoute, unlockPath, slug, cameraGroups, powerPlan, boostText, mergeRecipes, isAnimal, livestockOdds, livestockPairs, raidPlan, catchShares, slotOdds } from "../assets/shared.mjs";
+import { diffDataset, imageUrl, isWipeDay, nextWipe, wipeTime, rawCost, recycleOutput, raidHits, RAID_TOOLS, compatibleAmmo, weaponStats, upkeepShare, upkeepBrackets, upkeepGroup, smelt, canCook, shopList, wipeDates, craftBind, crossbreed, geneScore, planBreeding, crossbreedInOrder, plantingOrder, planRoute, unlockPath, slug, cameraGroups, powerPlan, boostText, mergeRecipes, isAnimal, livestockOdds, livestockPairs, raidPlan, catchShares, slotOdds, livePrice } from "../assets/shared.mjs";
 import { readGenes } from "../assets/genescan.mjs";
 import { parseSkins, fetchSkins, splitSkins, uniqueSkins } from "../scripts/skins.mjs";
 import { addHistory, changes } from "../scripts/history.mjs";
@@ -126,6 +126,8 @@ test("shops: scrap prices start high and move, others stay", () => {
   assert.deepEqual(shop.offers.map((o) => o.Live), [{ Price: "150", Low: 38, High: 150 }, { Amount: 6, Low: 6, High: 24 }, undefined]);
   const [fixed] = shopList([{ Name: "Stall", Place: "Ranch", Prefab: "x", Dynamic: false, Offers: offers }], pricing);
   assert.equal(fixed.offers[0].Live, undefined);
+  // 62.5 rounds to 62 in game, 37.5 to 38.
+  assert.equal(livePrice({ Item: "b", Currency: "scrap", Price: 125 }, pricing).Live.Low, 62);
 });
 
 test("item pages: their own title, description and picture", () => {

@@ -271,7 +271,11 @@ export function shopList(machines, pricing) {
  * and drifts between `min` and `max`; scrap paid out for goods starts at `min`. Other offers do not move.
  */
 export function livePrice(offer, { start, min, max }) {
-  const at = (value, times) => Math.max(1, Math.round(value * times));
+  // As the game rounds: a half goes to the even number, and nothing drops below 1.
+  const at = (value, times) => {
+    const exact = value * times, up = Math.round(exact);
+    return Math.max(1, up - exact === 0.5 && up % 2 ? up - 1 : up);
+  };
   if (offer.Currency === "scrap") {
     const [least, most] = offer.Price ? [offer.Price, offer.Price] : [offer.Min, offer.Max];
     const now = at(least, start), top = at(most, start);
