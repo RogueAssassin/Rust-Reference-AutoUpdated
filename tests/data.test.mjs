@@ -5,7 +5,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { diffDataset, imageUrl, isWipeDay, nextWipe, wipeTime, rawCost, recycleOutput, raidHits, RAID_TOOLS, compatibleAmmo, weaponStats, upkeepShare, upkeepBrackets, upkeepGroup, smelt, canCook, shopList, wipeDates, craftBind, crossbreed, geneScore, planBreeding, crossbreedInOrder, plantingOrder, planRoute, unlockPath, slug, cameraGroups, powerPlan, boostText, mergeRecipes, isAnimal, livestockOdds, livestockPairs, raidPlan } from "../assets/shared.mjs";
 import { readGenes } from "../assets/genescan.mjs";
-import { parseSkins, fetchSkins, splitSkins } from "../scripts/skins.mjs";
+import { parseSkins, fetchSkins, splitSkins, uniqueSkins } from "../scripts/skins.mjs";
 import { addHistory, changes } from "../scripts/history.mjs";
 import { itemPages } from "../scripts/pages.mjs";
 import { dropOldBranches, pendingBranches, tidyGameFolder } from "../scripts/gamefiles.mjs";
@@ -290,7 +290,14 @@ test("skins are split by item, only those with a picture", () => {
   const skins = [{ id: "1", item: "rifle.ak", name: "A" }, { id: "2", item: "rifle.ak", name: "B" }, { id: "3", item: "../x", name: "C" }];
   const { index, files } = splitSkins(skins, { "skin-1": "h", "skin-3": "h" });
   assert.deepEqual(index, { "rifle.ak": 1 });
-  assert.deepEqual(files["rifle.ak"], [{ id: "1", name: "A" }]);
+  assert.deepEqual(files["rifle.ak"], [{ id: "1", name: "A", p: "h" }]);
+});
+
+test("a skin is listed once", () => {
+  const items = [{ ShortName: "rifle.ak.ice", DisplayName: "Ice Assault Rifle", RedirectOf: { ShortName: "rifle.ak" }, SteamStoreItem: { Id: 5 } }];
+  const skin = (id, name, item = "rifle.ak") => ({ id, item, name });
+  const skins = [skin(900, "Camo"), skin(1, "Camo"), skin(2, "Camo", "chair"), skin(3, "Ice Assault Rifle"), skin(5, "Ice AR Pack", "chair")];
+  assert.deepEqual(uniqueSkins(skins, items).map((s) => s.id), [1, 2]);
 });
 
 test("a raid path adds up, and mixes the cheapest explosive for each piece", () => {

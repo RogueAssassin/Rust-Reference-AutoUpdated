@@ -76,7 +76,7 @@ h1:focus, main:focus, #results:focus { outline: none; } /* focused by script to 
 .status b { font-weight: 600; }
 .status.stale b { color: var(--amber); }
 
-main { flex: 1; width: 100%; max-width: 1480px; margin: 0 auto; padding: 24px var(--gutter) 48px; }
+main { flex: 1; min-height: 100vh; width: 100%; max-width: 1480px; margin: 0 auto; padding: 24px var(--gutter) 48px; }
 
 /* ---------- controls ---------- */
 .search { display: flex; align-items: center; gap: 10px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--surface-2); }

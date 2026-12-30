@@ -90,3 +90,29 @@ export async function syncPictures({ dir, wanted, index, limit, root }) {
   await Promise.all(Array.from({ length: 6 }, worker));
   return result;
 }
+
+/**
+ * IDs of Steam skins that show the same picture as one of the game's own skin items, under another
+ * name ("Camo" for the camouflage sunglasses). fileOf(name) gives a picture's path, or nothing.
+ */
+export async function lookAlikes(skins, items, fileOf) {
+  const small = async (name) => {
+    const file = fileOf(name);
+    if (!file) return null;
+    try { return await sharp(file).flatten({ background: "#000" }).resize(48, 48, { fit: "fill" }).raw().toBuffer(); } catch { return null; }
+  };
+  // Copies of one picture differ by less than 1 a channel on average; different skins by 2.5 or more.
+  const alike = (a, b) => a.reduce((sum, value, i) => sum + Math.abs(value - b[i]), 0) / a.length < 1.5;
+  const variants = new Map();
+  for (const item of items) if (item.RedirectOf) variants.set(item.RedirectOf.ShortName, [...(variants.get(item.RedirectOf.ShortName) ?? []), item.ShortName]);
+  const theirs = skins.filter((skin) => variants.has(skin.item));
+  // Read many at once: one at a time, thousands of small files take over a minute.
+  const names = [...new Set(theirs.flatMap((skin) => [`skin-${skin.id}`, ...variants.get(skin.item)]))], pictures = new Map();
+  for (let i = 0; i < names.length; i += 32) await Promise.all(names.slice(i, i + 32).map(async (name) => pictures.set(name, await small(name))));
+  const found = new Set();
+  for (const skin of theirs) {
+    const picture = pictures.get(`skin-${skin.id}`);
+    if (picture && variants.get(skin.item).some((own) => pictures.get(own) && alike(pictures.get(own), picture))) found.add(skin.id);
+  }
+  return found;
+}
