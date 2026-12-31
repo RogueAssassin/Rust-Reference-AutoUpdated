@@ -4,11 +4,12 @@ import { esc, num } from "./data.js";
 
 // The site shows the game's own figures until a reader picks a server's multipliers.
 const KEY = "rates";
-const BASE = { gather: 1, loot: 1, stack: 1, recycle: 1, craft: 1, upkeep: 1 };
+const BASE = { gather: 1, loot: 1, stack: 1, recycle: 1, craft: 1, upkeep: 1, moving: 1 };
 const PRESETS = [["base", "Base game (1x)", BASE]];
 const FIELDS = [["gather", "Gathering"], ["loot", "Loot"], ["stack", "Stack size"], ["recycle", "Recycle output"], ["craft", "Crafting speed"], ["upkeep", "Upkeep cost"]];
+// Whether game shop prices move with sales (1) or stay at the listed price (0): many modded servers fix them.
 // Some servers switch upkeep off; the others are never zero.
-const LEAST = { upkeep: 0 };
+const LEAST = { upkeep: 0, moving: 0 };
 const least = (key) => LEAST[key] ?? 0.1;
 
 // Only numbers in range are taken from storage: they go straight into the page.
@@ -26,11 +27,13 @@ export const scaled = (amount, kind) => (kind === "stack" && amount <= 1 ? amoun
 
 export function ratesBar() {
   const now = rates();
-  const same = PRESETS.find(([, , preset]) => FIELDS.every(([key]) => preset[key] === now[key]));
+  const same = PRESETS.find(([, , preset]) => Object.keys(BASE).every((key) => preset[key] === now[key]));
   const value = chosen.custom ? "custom" : same?.[0] ?? "custom";
   const changed = FIELDS.filter(([key]) => now[key] !== 1).map(([key, label]) => `${label.toLowerCase()} ${num(now[key])}x`);
+  if (!now.moving) changed.push("fixed shop prices");
+  const shopPrices = `<label class="field"><span>Shop prices</span><select data-rates="moving">${[[1, "Move with sales"], [0, "Fixed at the listed price"]].map(([id, label]) => `<option value="${id}"${id === now.moving ? " selected" : ""}>${label}</option>`).join("")}</select></label>`;
   return `<div class="rates"><label class="field"><span>Server rates</span><select data-rates="preset">${[...PRESETS, ["custom", "Custom (modded server)"]].map(([id, label]) => `<option value="${id}"${id === value ? " selected" : ""}>${esc(label)}</option>`).join("")}</select></label>
-    ${value === "custom" ? FIELDS.map(([key, label]) => `<label class="field"><span>${label} ×</span><input type="number" min="${least(key)}" max="100000" step="any" value="${now[key]}" data-rates="${key}"></label>`).join("") : ""}
+    ${value === "custom" ? FIELDS.map(([key, label]) => `<label class="field"><span>${label} ×</span><input type="number" min="${least(key)}" max="100000" step="any" value="${now[key]}" data-rates="${key}"></label>`).join("") + shopPrices : ""}
     ${changed.length ? `<p class="note">Showing ${changed.join(", ")}. Server plugins can differ by item.</p>` : ""}</div>`;
 }
 
