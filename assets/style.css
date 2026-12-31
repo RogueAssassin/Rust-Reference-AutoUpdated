@@ -296,6 +296,11 @@ img.icon.xl[src^="assets/world/"] { display: block; width: 240px; height: 240px;
 .rates { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin-bottom: 12px; }
 .rates .note { flex-basis: 100%; margin: 0; }
 .rates input { width: 110px; }
+@media (max-width: 600px) {
+  .rates { display: grid; grid-template-columns: 1fr 1fr; }
+  .rates > :first-child, .rates .note { grid-column: 1 / -1; }
+  .rates input, .rates select { width: 100%; min-width: 0; }
+}
 /* On a phone each creature is a block of its own, so the harvest keeps its pictures and the full width. */
 @media (max-width: 560px) {
   .creatures thead { display: none; }
